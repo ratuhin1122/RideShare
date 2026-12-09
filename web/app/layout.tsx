@@ -25,11 +25,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
-        <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-3">
-            <Link href="/" className="text-lg font-semibold tracking-tight">
-              RideShare
+      <body className="min-h-full flex flex-col bg-white font-sans text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
+        <header className="sticky top-0 z-20 bg-black text-white">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-white"
+            >
+              <span>RideShare</span>
             </Link>
             <TabUserId />
           </div>
