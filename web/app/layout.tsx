@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { TabUserId } from "@/components/TabUserId";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { design } from "@/config/design";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -23,18 +25,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-white font-sans text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
-        <header className="sticky top-0 z-20 bg-black text-white">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-            <Link
-              href="/"
-              className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-white"
-            >
-              <span>RideShare</span>
+      <body className={design.presets.page}>
+        <header className={design.presets.header}>
+          <div
+            className={`${design.layout.container} flex ${design.layout.headerHeight} items-center justify-between gap-4`}
+          >
+            <Link href="/" className={design.typography.brand}>
+              RideShare
             </Link>
-            <TabUserId />
+            <div className="flex items-center gap-2.5">
+              <ThemeToggle />
+              <TabUserId />
+            </div>
           </div>
         </header>
         {children}

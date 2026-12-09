@@ -24,3 +24,4 @@ We are building an Uber-like ride-sharing learning application. Keep architectur
 2. **Keep Code Simple:** Favor readable, minimal, idiomatic code suitable for a learning project over complex patterns or premature optimization.
 3. **Explain Changes:** Clearly explain what was added or modified and why.
 4. **Provide Testing Instructions:** Always include clear, actionable steps on how to verify and test the changes.
+5. **UI Design Template:** Always reuse the shared design tokens and presets in `web/config/design.ts` and CSS theme variables in `web/app/globals.css` (supporting both light and dark modes) for all frontend UI work.
