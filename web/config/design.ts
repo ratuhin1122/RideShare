@@ -74,5 +74,7 @@ export const design = {
       "group flex items-center justify-between rounded-2xl border border-[var(--border-default)] bg-[var(--btn-secondary-bg)] p-5 text-[var(--btn-secondary-text)] transition-all hover:bg-[var(--btn-secondary-hover)]",
     navControl:
       "flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] transition-colors",
+    videoOverlay:
+      "pointer-events-none absolute inset-0 z-10 bg-gradient-to-br from-white/82 via-white/72 to-white/60 backdrop-blur-[1px] transition-colors duration-200 dark:from-zinc-950/82 dark:via-zinc-950/70 dark:to-zinc-950/55",
   },
 } as const;

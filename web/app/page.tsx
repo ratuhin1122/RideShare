@@ -3,9 +3,25 @@ import { design } from "@/config/design";
 
 export default function Home() {
   return (
-    <main className="flex flex-1 items-center bg-[var(--bg-canvas)] transition-colors duration-200">
+    <main className="relative isolate flex flex-1 items-center overflow-hidden bg-[var(--bg-canvas)] transition-colors duration-200">
+      {/* Looping background video (visible across mobile, iPad, and desktop) */}
+      <video
+        className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover"
+        src="/videos/loginBG.mp4"
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        aria-hidden="true"
+      />
+
+      {/* Contrast overlay layer so light/dark text colors stay legible while video shows through */}
+      <div className={design.presets.videoOverlay} aria-hidden="true" />
+
       <div
-        className={`${design.layout.container} ${design.layout.sectionPadding} grid grid-cols-1 items-center gap-12 lg:grid-cols-12`}
+        className={`relative z-20 ${design.layout.container} ${design.layout.sectionPadding} grid grid-cols-1 items-center gap-12 lg:grid-cols-12`}
       >
         {/* Left column: Role selection / entry */}
         <section className="lg:col-span-6">
