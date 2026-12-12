@@ -3,7 +3,7 @@ import { design } from "@/config/design";
 
 export default function Home() {
   return (
-    <main className="relative isolate flex flex-1 items-center overflow-hidden bg-[var(--bg-canvas)] transition-colors duration-200">
+    <main className="relative isolate -mt-16 flex flex-1 items-center overflow-hidden bg-[var(--bg-canvas)] pt-16 transition-colors duration-200">
       {/* Looping background video (visible across mobile, iPad, and desktop) */}
       <video
         className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover"

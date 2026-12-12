@@ -22,7 +22,7 @@ export const design = {
     },
     dark: {
       canvas: "#09090b",
-      header: "#131316",
+      header: "transparent",
       surface: "#111113",
       muted: "#18181b",
       borderSubtle: "#27272a",
@@ -63,7 +63,7 @@ export const design = {
   presets: {
     page: "min-h-full flex flex-col bg-[var(--bg-canvas)] font-sans text-[var(--text-primary)] transition-colors duration-200",
     header:
-      "sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] text-[var(--text-header)] transition-colors duration-200",
+      "sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] text-[var(--text-header)] transition-colors duration-200 dark:border-white/10",
     surfaceCard:
       "rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm transition-colors duration-200",
     pillBadge:
