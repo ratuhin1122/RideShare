@@ -22,7 +22,7 @@ export const design = {
     },
     dark: {
       canvas: "#09090b",
-      header: "#000000",
+      header: "#131316",
       surface: "#111113",
       muted: "#18181b",
       borderSubtle: "#27272a",
