@@ -120,7 +120,7 @@ export default function Home() {
             </Link>
           </div>
 
-          <p className={`mt-6 ${design.typography.caption} text-[var(--text-muted)]`}>
+          <p className={`mt-6 ${design.typography.caption} font-medium text-[var(--text-primary)]`}>
             Open a second browser tab to simulate a rider and driver at the same time.
           </p>
         </section>
