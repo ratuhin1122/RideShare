@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DriverPanel } from "@/components/DriverPanel";
 import { RideMap } from "@/components/RideMap";
 import { design } from "@/config/design";
 
@@ -7,6 +8,7 @@ interface MapPageShellProps {
   title: string;
   description: string;
   enableDestinationSelection?: boolean;
+  showDriverPanel?: boolean;
 }
 
 export function MapPageShell({
@@ -14,6 +16,7 @@ export function MapPageShell({
   title,
   description,
   enableDestinationSelection = false,
+  showDriverPanel = false,
 }: MapPageShellProps) {
   return (
     <main className="flex-1 bg-[var(--bg-canvas)] transition-colors duration-200">
@@ -40,7 +43,16 @@ export function MapPageShell({
           </Link>
         </div>
 
-        <RideMap enableDestinationSelection={enableDestinationSelection} />
+        <div
+          className={
+            showDriverPanel
+              ? "grid grid-cols-1 items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]"
+              : ""
+          }
+        >
+          {showDriverPanel && <DriverPanel />}
+          <RideMap enableDestinationSelection={enableDestinationSelection} />
+        </div>
       </div>
     </main>
   );
