@@ -19,3 +19,17 @@ An Uber-like ride-sharing learning application built with Next.js, Go microservi
 - `shared/` — Shared Go packages and utilities
 - `proto/` — Protocol Buffer / gRPC definitions
 - `infra/` — Kubernetes manifests, Tiltfile, and local infrastructure config
+
+## Local Development
+
+Tilt runs the API gateway and Next.js frontend on the `docker-desktop`
+Kubernetes context only. Start the development environment from the repository
+root with:
+
+```sh
+tilt up
+```
+
+Tilt forwards the frontend to `http://localhost:3000` and the API gateway to
+`http://localhost:8081`. Frontend source changes use Next.js hot reload; gateway
+source changes rebuild and restart the gateway process.

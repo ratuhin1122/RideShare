@@ -1,0 +1,58 @@
+expected_context = "docker-desktop"
+current_context = k8s_context()
+if current_context != expected_context:
+    fail(
+        "Tilt is restricted to Kubernetes context 'docker-desktop'; current context is %r."
+        % current_context
+    )
+
+allow_k8s_contexts(expected_context)
+
+docker_build(
+    "rideshare/api-gateway:local",
+    "services/api-gateway",
+    dockerfile="services/api-gateway/Dockerfile",
+    target="dev",
+    live_update=[
+        fall_back_on([
+            "services/api-gateway/go.mod",
+            "services/api-gateway/Dockerfile",
+            "services/api-gateway/dev-entrypoint.sh",
+        ]),
+        sync("services/api-gateway/main.go", "/src/main.go"),
+        run(
+            "cd /src && go build -o /tmp/api-gateway.new . "
+            + "&& mv /tmp/api-gateway.new /tmp/api-gateway "
+            + "&& kill -TERM $(cat /tmp/api-gateway.pid)"
+        ),
+    ],
+)
+
+docker_build(
+    "rideshare/web:local",
+    "web",
+    dockerfile="web/Dockerfile",
+    live_update=[
+        fall_back_on([
+            "web/Dockerfile",
+            "web/package.json",
+            "web/package-lock.json",
+        ]),
+        sync("web/app", "/app/app"),
+        sync("web/components", "/app/components"),
+        sync("web/config", "/app/config"),
+        sync("web/lib", "/app/lib"),
+        sync("web/public", "/app/public"),
+        sync("web/next.config.ts", "/app/next.config.ts"),
+        sync("web/next-env.d.ts", "/app/next-env.d.ts"),
+        sync("web/tsconfig.json", "/app/tsconfig.json"),
+    ],
+)
+
+k8s_yaml([
+    "infra/k8s/api-gateway.yaml",
+    "infra/k8s/web.yaml",
+])
+
+k8s_resource("api-gateway", port_forwards=8081)
+k8s_resource("web", port_forwards=3000)
