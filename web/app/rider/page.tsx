@@ -5,7 +5,8 @@ export default function RiderPage() {
     <MapPageShell
       role="Rider"
       title="Rider Map"
-      description="View your current area centered on your browser location, with Sylhet as fallback."
+      description="Choose a destination by clicking the map. Your pickup location is marked automatically."
+      enableDestinationSelection
     />
   );
 }

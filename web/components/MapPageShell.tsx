@@ -6,9 +6,15 @@ interface MapPageShellProps {
   role: string;
   title: string;
   description: string;
+  enableDestinationSelection?: boolean;
 }
 
-export function MapPageShell({ role, title, description }: MapPageShellProps) {
+export function MapPageShell({
+  role,
+  title,
+  description,
+  enableDestinationSelection = false,
+}: MapPageShellProps) {
   return (
     <main className="flex-1 bg-[var(--bg-canvas)] transition-colors duration-200">
       <div className={`${design.layout.container} py-8 sm:py-10`}>
@@ -34,7 +40,7 @@ export function MapPageShell({ role, title, description }: MapPageShellProps) {
           </Link>
         </div>
 
-        <RideMap />
+        <RideMap enableDestinationSelection={enableDestinationSelection} />
       </div>
     </main>
   );

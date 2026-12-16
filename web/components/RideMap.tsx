@@ -12,15 +12,20 @@ type LocationStatus = "locating" | "browser" | "fallback";
 
 interface RideMapProps {
   className?: string;
+  enableDestinationSelection?: boolean;
 }
 
-export function RideMap({ className = "h-[460px] sm:h-[540px]" }: RideMapProps) {
+export function RideMap({
+  className = "h-[460px] sm:h-[540px]",
+  enableDestinationSelection = false,
+}: RideMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<LocationStatus>("locating");
 
   useEffect(() => {
     let cancelled = false;
     let map: import("leaflet").Map | null = null;
+    let destinationMarker: import("leaflet").CircleMarker | null = null;
 
     async function initMap() {
       const L = (await import("leaflet")).default;
@@ -28,13 +33,17 @@ export function RideMap({ className = "h-[460px] sm:h-[540px]" }: RideMapProps) 
         return;
       }
 
-      map = L.map(containerRef.current).setView(SYLHET_CENTER, DEFAULT_ZOOM);
+      const initializedMap = L.map(containerRef.current).setView(
+        SYLHET_CENTER,
+        DEFAULT_ZOOM,
+      );
+      map = initializedMap;
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution:
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
-      }).addTo(map);
+      }).addTo(initializedMap);
 
       const marker = L.circleMarker(SYLHET_CENTER, {
         radius: 8,
@@ -43,8 +52,28 @@ export function RideMap({ className = "h-[460px] sm:h-[540px]" }: RideMapProps) 
         fillColor: "#10b981",
         fillOpacity: 1,
       })
-        .addTo(map)
-        .bindPopup("Sylhet (default center)");
+        .addTo(initializedMap)
+        .bindPopup("Pickup location (Sylhet fallback)");
+
+      if (enableDestinationSelection) {
+        initializedMap.on("click", (event) => {
+          if (destinationMarker) {
+            destinationMarker.setLatLng(event.latlng).openPopup();
+            return;
+          }
+
+          destinationMarker = L.circleMarker(event.latlng, {
+            radius: 8,
+            color: "#ffffff",
+            weight: 3,
+            fillColor: "#3b82f6",
+            fillOpacity: 1,
+          })
+            .addTo(initializedMap)
+            .bindPopup("Destination")
+            .openPopup();
+        });
+      }
 
       if (!("geolocation" in navigator)) {
         setStatus("fallback");
@@ -60,8 +89,8 @@ export function RideMap({ className = "h-[460px] sm:h-[540px]" }: RideMapProps) 
             position.coords.latitude,
             position.coords.longitude,
           ];
-          map.setView(coords, USER_ZOOM);
-          marker.setLatLng(coords).setPopupContent("Your current location");
+          initializedMap.setView(coords, USER_ZOOM);
+          marker.setLatLng(coords).setPopupContent("Pickup location");
           setStatus("browser");
         },
         () => {
@@ -83,7 +112,7 @@ export function RideMap({ className = "h-[460px] sm:h-[540px]" }: RideMapProps) 
       cancelled = true;
       map?.remove();
     };
-  }, []);
+  }, [enableDestinationSelection]);
 
   const statusLabel =
     status === "browser"
@@ -98,21 +127,30 @@ export function RideMap({ className = "h-[460px] sm:h-[540px]" }: RideMapProps) 
         <span className={`${design.typography.bodySm} font-medium text-[var(--text-primary)]`}>
           Live Map
         </span>
-        <span className={design.presets.pillBadge}>
-          <span
-            className={`h-2 w-2 rounded-full ${
-              status === "browser" ? "bg-emerald-500" : "bg-amber-500"
-            }`}
-            aria-hidden="true"
-          />
-          {statusLabel}
-        </span>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {enableDestinationSelection && (
+            <span className={`${design.typography.caption} text-[var(--text-secondary)]`}>
+              Click the map to pin your destination
+            </span>
+          )}
+          <span className={design.presets.pillBadge}>
+            <span
+              className={`h-2 w-2 rounded-full ${
+                status === "browser" ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+              aria-hidden="true"
+            />
+            {statusLabel}
+          </span>
+        </div>
       </div>
 
       {/* isolate scopes Leaflet's internal z-index below the sticky header */}
       <div
         ref={containerRef}
-        className={`relative isolate w-full bg-[var(--bg-muted)] ${className}`}
+        className={`relative isolate w-full bg-[var(--bg-muted)] ${
+          enableDestinationSelection ? "cursor-crosshair" : ""
+        } ${className}`}
       />
     </div>
   );
