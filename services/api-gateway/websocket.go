@@ -105,7 +105,7 @@ func newWebsocketHub(frontendOrigin string, driverClient driverServiceClient) *w
 	hub.upgrader = websocket.Upgrader{
 		CheckOrigin: func(r *http.Request) bool {
 			origin := r.Header.Get("Origin")
-			return origin == "" || origin == hub.frontendOrigin
+			return origin == "" || isAllowedFrontendOrigin(hub.frontendOrigin, origin)
 		},
 	}
 	return hub

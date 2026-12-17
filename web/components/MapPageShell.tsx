@@ -157,9 +157,14 @@ export function MapPageShell({
     setPreviewLoading(true);
     setPreviewError(null);
     const gatewayUrl =
-      process.env.NEXT_PUBLIC_TRIP_GATEWAY_URL ?? "http://localhost:8081";
+      process.env.NEXT_PUBLIC_TRIP_GATEWAY_URL ??
+      (typeof window === "undefined"
+        ? "http://localhost:8081"
+        : `${window.location.protocol}//${window.location.hostname}:8081`);
 
     try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 15000);
       const response = await fetch(`${gatewayUrl.replace(/\/$/, "")}/trip/preview`, {
         method: "POST",
         headers: {
@@ -169,7 +174,9 @@ export function MapPageShell({
           pickup: { latitude: pickup[0], longitude: pickup[1] },
           destination: { latitude: destination[0], longitude: destination[1] },
         }),
+        signal: controller.signal,
       });
+      window.clearTimeout(timeout);
       if (!response.ok) {
         throw new Error(`Trip preview failed (${response.status})`);
       }
@@ -178,7 +185,13 @@ export function MapPageShell({
     } catch (error) {
       setPreview(null);
       setPreviewError(
-        error instanceof Error ? error.message : "Could not load trip preview",
+        error instanceof Error && error.name === "AbortError"
+          ? "Trip preview timed out. Check that the API gateway is running."
+          : error instanceof TypeError
+            ? "Failed to reach the API gateway. Start it on port 8081."
+            : error instanceof Error
+              ? error.message
+              : "Could not load trip preview",
       );
     } finally {
       setPreviewLoading(false);

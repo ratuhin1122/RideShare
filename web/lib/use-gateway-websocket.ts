@@ -17,7 +17,9 @@ interface UseGatewayWebSocketOptions {
 function gatewayWebSocketUrl(role: "rider" | "driver", query?: Record<string, string>) {
   const gatewayUrl =
     process.env.NEXT_PUBLIC_TRIP_GATEWAY_URL ??
-    "http://localhost:8081";
+    (typeof window === "undefined"
+      ? "http://localhost:8081"
+      : `${window.location.protocol}//${window.location.hostname}:8081`);
   const url = new URL(gatewayUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.pathname = `/ws/${role}`;

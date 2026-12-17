@@ -497,17 +497,31 @@ func validHTTPCoordinate(point *inputGeoPoint) bool {
 		*point.Longitude <= 180
 }
 
+func isAllowedFrontendOrigin(configured, origin string) bool {
+	if strings.TrimSpace(origin) == "" {
+		return false
+	}
+	for _, allowed := range strings.Split(configured, ",") {
+		if strings.TrimSpace(allowed) == origin {
+			return true
+		}
+	}
+	return origin == "http://localhost:3000" ||
+		origin == "http://127.0.0.1:3000" ||
+		origin == "http://[::1]:3000"
+}
+
 func corsMiddleware(frontendOrigin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		w.Header().Add("Vary", "Origin")
 
-		if origin != "" && origin == frontendOrigin {
-			w.Header().Set("Access-Control-Allow-Origin", frontendOrigin)
+		if origin != "" && isAllowedFrontendOrigin(frontendOrigin, origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
 		}
 
 		if r.Method == http.MethodOptions {
-			if origin != "" && origin != frontendOrigin {
+			if origin != "" && !isAllowedFrontendOrigin(frontendOrigin, origin) {
 				http.Error(w, "origin not allowed", http.StatusForbidden)
 				return
 			}
