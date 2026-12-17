@@ -59,9 +59,9 @@ spec:
             - name: API_GATEWAY_URL
               value: "http://api-gateway:8081"
             - name: PAYMENT_SUCCESS_URL
-              value: "http://localhost:3000/rider?payment=success"
+              value: "http://localhost:3000/rider/payment/success"
             - name: PAYMENT_CANCEL_URL
-              value: "http://localhost:3000/rider?payment=cancel"
+              value: "http://localhost:3000/rider/payment/cancel"
           ports:
             - name: http
               containerPort: 8082

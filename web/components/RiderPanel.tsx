@@ -27,6 +27,7 @@ interface RiderPanelProps {
   tripAnswer?: Record<string, unknown> | null;
   tripStatus?: Record<string, unknown> | null;
   paymentCheckout?: Record<string, unknown> | null;
+  paymentStatus?: "success" | "cancel";
 }
 
 function formatFare(fareMinorUnits: number, currencyCode: string) {
@@ -61,11 +62,20 @@ export function RiderPanel({
   tripAnswer,
   tripStatus,
   paymentCheckout,
+  paymentStatus,
 }: RiderPanelProps) {
   const checkoutUrl =
     typeof paymentCheckout?.checkoutUrl === "string"
       ? paymentCheckout.checkoutUrl
       : null;
+  const fareMinorUnits =
+    typeof paymentCheckout?.fareMinorUnits === "number"
+      ? paymentCheckout.fareMinorUnits
+      : null;
+  const currencyCode =
+    typeof paymentCheckout?.currencyCode === "string"
+      ? paymentCheckout.currencyCode
+      : "USD";
 
   return (
     <aside
@@ -134,14 +144,38 @@ export function RiderPanel({
       )}
 
       {checkoutUrl && (
-        <a
-          href={checkoutUrl}
-          target="_blank"
-          rel="noreferrer"
-          className={`${design.presets.primaryAction} mt-1 justify-center py-3 text-sm`}
-        >
-          Pay securely with Stripe
-        </a>
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+          <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
+            Payment required
+          </p>
+          <p className="mt-1 text-lg font-bold text-[var(--text-primary)]">
+            {formatFare(fareMinorUnits ?? 0, currencyCode)}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              window.location.assign(checkoutUrl);
+            }}
+            className={`${design.presets.primaryAction} mt-3 w-full justify-center py-3 text-sm`}
+          >
+            Pay
+          </button>
+        </div>
+      )}
+
+      {paymentStatus === "success" && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+            Payment successful
+          </p>
+        </div>
+      )}
+      {paymentStatus === "cancel" && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+          <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
+            Payment cancelled
+          </p>
+        </div>
       )}
 
       {!loading && !error && !preview && (

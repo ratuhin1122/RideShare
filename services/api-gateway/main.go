@@ -417,9 +417,11 @@ func newHandlerWithServicesAndRabbit(
 
 		defer r.Body.Close()
 		var request struct {
-			RiderID     string `json:"riderId"`
-			TripID      string `json:"tripId"`
-			CheckoutURL string `json:"checkoutUrl"`
+			RiderID        string `json:"riderId"`
+			TripID         string `json:"tripId"`
+			CheckoutURL    string `json:"checkoutUrl"`
+			FareMinorUnits int64  `json:"fareMinorUnits"`
+			CurrencyCode   string `json:"currencyCode"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			http.Error(w, "invalid JSON request", http.StatusBadRequest)
@@ -432,7 +434,13 @@ func newHandlerWithServicesAndRabbit(
 			return
 		}
 
-		if err := websocketHub.sendPaymentCheckout(request.RiderID, request.TripID, request.CheckoutURL); err != nil {
+		if err := websocketHub.sendPaymentCheckout(
+			request.RiderID,
+			request.TripID,
+			request.CheckoutURL,
+			request.CurrencyCode,
+			request.FareMinorUnits,
+		); err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}

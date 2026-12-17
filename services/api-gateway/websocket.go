@@ -309,16 +309,24 @@ func (hub *websocketHub) broadcastToRiders(message map[string]any) {
 	}
 }
 
-func (hub *websocketHub) sendPaymentCheckout(riderID, tripID, checkoutURL string) error {
+func (hub *websocketHub) sendPaymentCheckout(
+	riderID,
+	tripID,
+	checkoutURL,
+	currencyCode string,
+	fareMinorUnits int64,
+) error {
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
 	for connection, registeredRiderID := range hub.riderIDs {
 		if registeredRiderID == riderID {
 			return connection.WriteJSON(map[string]any{
-				"type":        "payment.checkout",
-				"tripId":      tripID,
-				"checkoutUrl": checkoutURL,
-				"status":      "CHECKOUT_READY",
+				"type":           "payment.checkout",
+				"tripId":         tripID,
+				"checkoutUrl":    checkoutURL,
+				"status":         "CHECKOUT_READY",
+				"fareMinorUnits": fareMinorUnits,
+				"currencyCode":   currencyCode,
 			})
 		}
 	}

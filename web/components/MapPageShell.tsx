@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DriverPanel } from "@/components/DriverPanel";
 import { RideMap } from "@/components/RideMap";
@@ -12,6 +12,11 @@ import {
 import { design } from "@/config/design";
 import { useTabUserId } from "@/lib/user-id";
 import { useGatewayWebSocket } from "@/lib/use-gateway-websocket";
+import {
+  loadRiderTrip,
+  saveRiderTrip,
+  type StoredRiderTrip,
+} from "@/lib/rider-trip-storage";
 
 interface MapPageShellProps {
   role: string;
@@ -39,6 +44,10 @@ export function MapPageShell({
   const [selectedPickup, setSelectedPickup] = useState<[number, number] | null>(null);
   const [selectedDestination, setSelectedDestination] = useState<[number, number] | null>(null);
   const [driverCarType, setDriverCarType] = useState("SEDAN");
+  const [restoredPaymentStatus, setRestoredPaymentStatus] =
+    useState<StoredRiderTrip["paymentStatus"]>(undefined);
+  const [restoredPaymentCheckout, setRestoredPaymentCheckout] =
+    useState<Record<string, unknown> | null>(null);
   const userId = useTabUserId();
   const wsRole = showDriverPanel ? "driver" : "rider";
   let websocketQuery: Record<string, string> | undefined;
@@ -61,6 +70,73 @@ export function MapPageShell({
       enabled: showDriverPanel || showRiderPanel,
       query: websocketQuery,
     });
+
+  const livePaymentCheckout =
+    lastMessage?.type === "payment.checkout" ? lastMessage : null;
+  const paymentCheckout = livePaymentCheckout ?? restoredPaymentCheckout;
+
+  useEffect(() => {
+    if (!showRiderPanel) {
+      return;
+    }
+    const stored = loadRiderTrip();
+    if (!stored?.preview) {
+      return;
+    }
+    queueMicrotask(() => {
+      setPreview(stored.preview);
+      setSelectedPickup(stored.pickup);
+      setSelectedDestination(stored.destination);
+      setCreatedTripID(stored.createdTripID);
+      setRestoredPaymentStatus(stored.paymentStatus);
+      if (stored.checkoutUrl) {
+        setRestoredPaymentCheckout({
+          checkoutUrl: stored.checkoutUrl,
+          fareMinorUnits: stored.fareMinorUnits,
+          currencyCode: stored.currencyCode,
+        });
+      }
+    });
+  }, [showRiderPanel]);
+
+  useEffect(() => {
+    if (
+      !showRiderPanel ||
+      !preview ||
+      !selectedPickup ||
+      !selectedDestination ||
+      !createdTripID
+    ) {
+      return;
+    }
+    saveRiderTrip({
+      preview,
+      pickup: selectedPickup,
+      destination: selectedDestination,
+      createdTripID,
+      checkoutUrl:
+        typeof paymentCheckout?.checkoutUrl === "string"
+          ? paymentCheckout.checkoutUrl
+          : undefined,
+      fareMinorUnits:
+        typeof paymentCheckout?.fareMinorUnits === "number"
+          ? paymentCheckout.fareMinorUnits
+          : undefined,
+      currencyCode:
+        typeof paymentCheckout?.currencyCode === "string"
+          ? paymentCheckout.currencyCode
+          : undefined,
+      paymentStatus: restoredPaymentStatus,
+    });
+  }, [
+    createdTripID,
+    paymentCheckout,
+    preview,
+    restoredPaymentStatus,
+    selectedDestination,
+    selectedPickup,
+    showRiderPanel,
+  ]);
 
   function answerTrip(tripId: string, answer: "ACCEPT" | "DECLINE") {
     sendMessage({
@@ -245,10 +321,9 @@ export function MapPageShell({
                   : null
               }
               paymentCheckout={
-                lastMessage?.type === "payment.checkout"
-                  ? lastMessage
-                  : null
+                paymentCheckout
               }
+              paymentStatus={restoredPaymentStatus}
             />
           )}
           <RideMap

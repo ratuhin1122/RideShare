@@ -118,10 +118,12 @@ func (s *checkoutService) handleAccepted(ctx context.Context, event tripAccepted
 	}
 
 	payload, err := json.Marshal(map[string]any{
-		"tripId":      event.Trip.ID,
-		"riderId":     event.Trip.RiderID,
-		"checkoutUrl": session.URL,
-		"status":      "CHECKOUT_READY",
+		"tripId":         event.Trip.ID,
+		"riderId":        event.Trip.RiderID,
+		"checkoutUrl":    session.URL,
+		"fareMinorUnits": event.Trip.FareMinorUnits,
+		"currencyCode":   event.Trip.CurrencyCode,
+		"status":         "CHECKOUT_READY",
 	})
 	if err != nil {
 		return err
