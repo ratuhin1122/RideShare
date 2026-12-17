@@ -99,11 +99,16 @@ docker_build(
 k8s_yaml([
     "infra/k8s/api-gateway.yaml",
     "infra/k8s/driver.yaml",
+    "infra/k8s/rabbitmq.yaml",
     "infra/k8s/trip.yaml",
     "infra/k8s/web.yaml",
 ])
 
 k8s_resource("api-gateway", port_forwards=8081)
 k8s_resource("driver", port_forwards=50052)
+k8s_resource("rabbitmq", port_forwards=[
+    port_forward(5672, 5672, name="AMQP"),
+    port_forward(15672, 15672, name="Management UI"),
+])
 k8s_resource("trip", port_forwards=50051)
 k8s_resource("web", port_forwards=3000)

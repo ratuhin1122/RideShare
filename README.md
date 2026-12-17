@@ -33,3 +33,7 @@ tilt up
 Tilt forwards the frontend to `http://localhost:3000` and the API gateway to
 `http://localhost:8081`. Frontend source changes use Next.js hot reload; gateway
 source changes rebuild and restart the gateway process.
+
+RabbitMQ is available locally through Tilt on AMQP port `5672` and the
+management UI at `http://localhost:15672`. Development credentials are stored
+in the `rabbitmq-credentials` Kubernetes Secret.
