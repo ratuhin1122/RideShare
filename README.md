@@ -37,3 +37,6 @@ source changes rebuild and restart the gateway process.
 RabbitMQ is available locally through Tilt on AMQP port `5672` and the
 management UI at `http://localhost:15672`. Development credentials are stored
 in the `rabbitmq-credentials` Kubernetes Secret.
+
+The shared Go package in `shared/messaging/rabbitmq` provides queue declaration,
+publishing, consuming, and acknowledgement helpers.
