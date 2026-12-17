@@ -27,4 +27,6 @@ message PreviewTripResponse {
   int64 estimated_fare_minor_units = 3;
   // ISO 4217 currency code for the estimated fare.
   string currency_code = 4;
+  // Ordered coordinates along the OSRM route.
+  repeated GeoPoint route = 5;
 }

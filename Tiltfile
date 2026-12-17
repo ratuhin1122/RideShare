@@ -49,10 +49,34 @@ docker_build(
     ],
 )
 
+docker_build(
+    "rideshare/trip:local",
+    "services/trip",
+    dockerfile="services/trip/Dockerfile",
+    target="dev",
+    live_update=[
+        fall_back_on([
+            "services/trip/go.mod",
+            "services/trip/go.sum",
+            "services/trip/Dockerfile",
+            "services/trip/dev-entrypoint.sh",
+        ]),
+        sync("services/trip/main.go", "/src/main.go"),
+        sync("services/trip/gen", "/src/gen"),
+        run(
+            "cd /src && go build -o /tmp/trip-service.new . "
+            + "&& mv /tmp/trip-service.new /tmp/trip-service "
+            + "&& kill -TERM $(cat /tmp/trip-service.pid)"
+        ),
+    ],
+)
+
 k8s_yaml([
     "infra/k8s/api-gateway.yaml",
+    "infra/k8s/trip.yaml",
     "infra/k8s/web.yaml",
 ])
 
 k8s_resource("api-gateway", port_forwards=8081)
+k8s_resource("trip", port_forwards=50051)
 k8s_resource("web", port_forwards=3000)

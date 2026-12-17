@@ -17,3 +17,12 @@ protoc -I . `
   --go-grpc_opt=module=github.com/ratuhin1122/RideShare/services/trip `
   proto\trip\v1\trip.proto
 ```
+
+  ## Run as gRPC
+
+  The service listens on `:50051` and calls `https://router.project-osrm.org`
+  for route previews. Set `OSRM_BASE_URL` to use a different OSRM server.
+
+  ```powershell
+  go run .
+  ```

@@ -134,7 +134,9 @@ type PreviewTripResponse struct {
 	// Estimated fare in the minor unit of currency_code.
 	EstimatedFareMinorUnits int64 `protobuf:"varint,3,opt,name=estimated_fare_minor_units,json=estimatedFareMinorUnits,proto3" json:"estimated_fare_minor_units,omitempty"`
 	// ISO 4217 currency code for the estimated fare.
-	CurrencyCode  string `protobuf:"bytes,4,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	CurrencyCode string `protobuf:"bytes,4,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	// Ordered coordinates along the OSRM route.
+	Route         []*GeoPoint `protobuf:"bytes,5,rep,name=route,proto3" json:"route,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,6 +199,13 @@ func (x *PreviewTripResponse) GetCurrencyCode() string {
 	return ""
 }
 
+func (x *PreviewTripResponse) GetRoute() []*GeoPoint {
+	if x != nil {
+		return x.Route
+	}
+	return nil
+}
+
 var File_proto_trip_v1_trip_proto protoreflect.FileDescriptor
 
 const file_proto_trip_v1_trip_proto_rawDesc = "" +
@@ -207,12 +216,13 @@ const file_proto_trip_v1_trip_proto_rawDesc = "" +
 	"\tlongitude\x18\x02 \x01(\x01R\tlongitude\"\x88\x01\n" +
 	"\x12PreviewTripRequest\x123\n" +
 	"\x06pickup\x18\x01 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\x06pickup\x12=\n" +
-	"\vdestination\x18\x02 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\vdestination\"\xcb\x01\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\vdestination\"\xfe\x01\n" +
 	"\x13PreviewTripResponse\x12'\n" +
 	"\x0fdistance_meters\x18\x01 \x01(\x03R\x0edistanceMeters\x12)\n" +
 	"\x10duration_seconds\x18\x02 \x01(\x03R\x0fdurationSeconds\x12;\n" +
 	"\x1aestimated_fare_minor_units\x18\x03 \x01(\x03R\x17estimatedFareMinorUnits\x12#\n" +
-	"\rcurrency_code\x18\x04 \x01(\tR\fcurrencyCode2k\n" +
+	"\rcurrency_code\x18\x04 \x01(\tR\fcurrencyCode\x121\n" +
+	"\x05route\x18\x05 \x03(\v2\x1b.rideshare.trip.v1.GeoPointR\x05route2k\n" +
 	"\vTripService\x12\\\n" +
 	"\vPreviewTrip\x12%.rideshare.trip.v1.PreviewTripRequest\x1a&.rideshare.trip.v1.PreviewTripResponseBBZ@github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;tripv1b\x06proto3"
 
@@ -237,13 +247,14 @@ var file_proto_trip_v1_trip_proto_goTypes = []any{
 var file_proto_trip_v1_trip_proto_depIdxs = []int32{
 	0, // 0: rideshare.trip.v1.PreviewTripRequest.pickup:type_name -> rideshare.trip.v1.GeoPoint
 	0, // 1: rideshare.trip.v1.PreviewTripRequest.destination:type_name -> rideshare.trip.v1.GeoPoint
-	1, // 2: rideshare.trip.v1.TripService.PreviewTrip:input_type -> rideshare.trip.v1.PreviewTripRequest
-	2, // 3: rideshare.trip.v1.TripService.PreviewTrip:output_type -> rideshare.trip.v1.PreviewTripResponse
-	3, // [3:4] is the sub-list for method output_type
-	2, // [2:3] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0, // 2: rideshare.trip.v1.PreviewTripResponse.route:type_name -> rideshare.trip.v1.GeoPoint
+	1, // 3: rideshare.trip.v1.TripService.PreviewTrip:input_type -> rideshare.trip.v1.PreviewTripRequest
+	2, // 4: rideshare.trip.v1.TripService.PreviewTrip:output_type -> rideshare.trip.v1.PreviewTripResponse
+	4, // [4:5] is the sub-list for method output_type
+	3, // [3:4] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_proto_trip_v1_trip_proto_init() }
