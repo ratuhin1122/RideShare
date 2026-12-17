@@ -26,6 +26,7 @@ interface RiderPanelProps {
   onSelectVehicle: (fare: FareOption) => void;
   tripAnswer?: Record<string, unknown> | null;
   tripStatus?: Record<string, unknown> | null;
+  paymentCheckout?: Record<string, unknown> | null;
 }
 
 function formatFare(fareMinorUnits: number, currencyCode: string) {
@@ -59,7 +60,13 @@ export function RiderPanel({
   onSelectVehicle,
   tripAnswer,
   tripStatus,
+  paymentCheckout,
 }: RiderPanelProps) {
+  const checkoutUrl =
+    typeof paymentCheckout?.checkoutUrl === "string"
+      ? paymentCheckout.checkoutUrl
+      : null;
+
   return (
     <aside
       className={`${design.presets.surfaceCard} flex flex-col gap-5 p-5 sm:p-6`}
@@ -124,6 +131,17 @@ export function RiderPanel({
             {String(tripStatus.message ?? "No drivers available")}
           </p>
         </div>
+      )}
+
+      {checkoutUrl && (
+        <a
+          href={checkoutUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={`${design.presets.primaryAction} mt-1 justify-center py-3 text-sm`}
+        >
+          Pay securely with Stripe
+        </a>
       )}
 
       {!loading && !error && !preview && (

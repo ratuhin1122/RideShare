@@ -13,6 +13,7 @@ import (
 
 	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
+	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -112,12 +113,37 @@ func main() {
 	}
 	defer driverConnection.Close()
 
+	rabbitURL := strings.TrimSpace(os.Getenv("RABBITMQ_URL"))
+	if rabbitURL == "" {
+		rabbitUser := strings.TrimSpace(os.Getenv("RABBITMQ_USERNAME"))
+		rabbitPassword := strings.TrimSpace(os.Getenv("RABBITMQ_PASSWORD"))
+		if rabbitUser == "" {
+			rabbitUser = "rideshare"
+		}
+		if rabbitPassword == "" {
+			rabbitPassword = "rideshare-dev-password"
+		}
+		rabbitURL = "amqp://" + rabbitUser + ":" + rabbitPassword + "@rabbitmq:5672/"
+	}
+	rabbitClient, err := rabbitmq.Dial(rabbitURL)
+	if err != nil {
+		log.Printf("RabbitMQ unavailable; trip.accepted publishing disabled: %v", err)
+		rabbitClient = nil
+	} else {
+		defer rabbitClient.Close()
+		if _, err := rabbitClient.DeclareQueue("trip.accepted"); err != nil {
+			log.Printf("declare trip.accepted queue: %v", err)
+			rabbitClient = nil
+		}
+	}
+
 	server := &http.Server{
 		Addr: listenAddress,
-		Handler: newHandlerWithServices(
+		Handler: newHandlerWithServicesAndRabbit(
 			frontendOrigin,
 			tripv1.NewTripServiceClient(tripConnection),
 			driverv1.NewDriverServiceClient(driverConnection),
+			rabbitClient,
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -137,8 +163,18 @@ func newHandlerWithTrip(frontendOrigin string, tripClient tripPreviewClient) htt
 }
 
 func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient, driverClient driverServiceClient) http.Handler {
+	return newHandlerWithServicesAndRabbit(frontendOrigin, tripClient, driverClient, nil)
+}
+
+func newHandlerWithServicesAndRabbit(
+	frontendOrigin string,
+	tripClient tripPreviewClient,
+	driverClient driverServiceClient,
+	rabbitClient *rabbitmq.Client,
+) http.Handler {
 	mux := http.NewServeMux()
 	websocketHub := newWebsocketHub(frontendOrigin, driverClient)
+	websocketHub.rabbitClient = rabbitClient
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET, OPTIONS")
@@ -370,6 +406,40 @@ func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient,
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
 		_ = json.NewEncoder(w).Encode(map[string]any{"broadcast": true})
+	})
+
+	mux.HandleFunc("/internal/payments/checkout", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		defer r.Body.Close()
+		var request struct {
+			RiderID     string `json:"riderId"`
+			TripID      string `json:"tripId"`
+			CheckoutURL string `json:"checkoutUrl"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, "invalid JSON request", http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(request.RiderID) == "" ||
+			strings.TrimSpace(request.TripID) == "" ||
+			strings.TrimSpace(request.CheckoutURL) == "" {
+			http.Error(w, "riderId, tripId and checkoutUrl are required", http.StatusBadRequest)
+			return
+		}
+
+		if err := websocketHub.sendPaymentCheckout(request.RiderID, request.TripID, request.CheckoutURL); err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(map[string]any{"sent": true})
 	})
 
 	mux.HandleFunc("/ws/rider", websocketHub.handleRider)

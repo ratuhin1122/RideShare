@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { DriverPanel } from "@/components/DriverPanel";
 import { RideMap } from "@/components/RideMap";
@@ -41,19 +41,20 @@ export function MapPageShell({
   const [driverCarType, setDriverCarType] = useState("SEDAN");
   const userId = useTabUserId();
   const wsRole = showDriverPanel ? "driver" : "rider";
-  const websocketQuery = useMemo(
-    () =>
-      wsRole === "driver"
-        ? {
-            id: userId ?? "driver",
-            name: "Driver",
-            carType: driverCarType,
-            latitude: "24.8949",
-            longitude: "91.8687",
-          }
-        : undefined,
-    [driverCarType, userId, wsRole],
-  );
+  let websocketQuery: Record<string, string> | undefined;
+  if (wsRole === "driver") {
+    websocketQuery = {
+      id: userId ?? "driver",
+      name: "Driver",
+      carType: driverCarType,
+      latitude: "24.8949",
+      longitude: "91.8687",
+    };
+  } else {
+    websocketQuery = {
+      id: userId ?? "rider",
+    };
+  }
   const { status: websocketStatus, lastMessage, sendMessage } =
     useGatewayWebSocket({
       role: wsRole,
@@ -240,6 +241,11 @@ export function MapPageShell({
               }
               tripStatus={
                 lastMessage?.type === "trip.status"
+                  ? lastMessage
+                  : null
+              }
+              paymentCheckout={
+                lastMessage?.type === "payment.checkout"
                   ? lastMessage
                   : null
               }

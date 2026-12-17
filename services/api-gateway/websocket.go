@@ -15,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
+	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
 	"google.golang.org/grpc"
 )
 
@@ -28,6 +29,7 @@ type websocketHub struct {
 	upgrader       websocket.Upgrader
 	mu             sync.Mutex
 	riderSockets   map[*websocket.Conn]struct{}
+	riderIDs       map[*websocket.Conn]string
 	driverSockets  map[*websocket.Conn]string
 	driverDetails  map[string]*driverv1.Driver
 	pendingTrips   map[string]map[string]any
@@ -37,6 +39,7 @@ type websocketHub struct {
 	offerTimeout   time.Duration
 	driverClient   driverServiceClient
 	frontendOrigin string
+	rabbitClient   *rabbitmq.Client
 }
 
 type tripDispatchRequest struct {
@@ -88,6 +91,7 @@ func cloneMap(input map[string]any) map[string]any {
 func newWebsocketHub(frontendOrigin string, driverClient driverServiceClient) *websocketHub {
 	hub := &websocketHub{
 		riderSockets:   make(map[*websocket.Conn]struct{}),
+		riderIDs:       make(map[*websocket.Conn]string),
 		driverSockets:  make(map[*websocket.Conn]string),
 		driverDetails:  make(map[string]*driverv1.Driver),
 		pendingTrips:   make(map[string]map[string]any),
@@ -116,10 +120,12 @@ func (hub *websocketHub) handleRider(w http.ResponseWriter, r *http.Request) {
 
 	hub.mu.Lock()
 	hub.riderSockets[connection] = struct{}{}
+	hub.riderIDs[connection] = strings.TrimSpace(r.URL.Query().Get("id"))
 	hub.mu.Unlock()
 	defer func() {
 		hub.mu.Lock()
 		delete(hub.riderSockets, connection)
+		delete(hub.riderIDs, connection)
 		hub.mu.Unlock()
 		connection.Close()
 	}()
@@ -278,6 +284,20 @@ func (hub *websocketHub) handleTripAnswer(
 
 	if answer == "DECLINE" {
 		hub.redeliverTrip(tripID, driverID, pendingTrip)
+	} else if answer == "ACCEPT" && pendingTrip != nil && hub.rabbitClient != nil {
+		event := map[string]any{
+			"event": "trip.accepted",
+			"trip":  pendingTrip,
+			"driver": map[string]any{
+				"id": driverID,
+			},
+		}
+		body, err := json.Marshal(event)
+		if err != nil {
+			log.Printf("serialize trip.accepted: %v", err)
+		} else if err := hub.rabbitClient.Publish(context.Background(), "trip.accepted", body); err != nil {
+			log.Printf("publish trip.accepted: %v", err)
+		}
 	}
 }
 
@@ -287,6 +307,22 @@ func (hub *websocketHub) broadcastToRiders(message map[string]any) {
 	for connection := range hub.riderSockets {
 		_ = connection.WriteJSON(message)
 	}
+}
+
+func (hub *websocketHub) sendPaymentCheckout(riderID, tripID, checkoutURL string) error {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	for connection, registeredRiderID := range hub.riderIDs {
+		if registeredRiderID == riderID {
+			return connection.WriteJSON(map[string]any{
+				"type":        "payment.checkout",
+				"tripId":      tripID,
+				"checkoutUrl": checkoutURL,
+				"status":      "CHECKOUT_READY",
+			})
+		}
+	}
+	return &websocketProtocolError{message: "rider is not connected"}
 }
 
 func (hub *websocketHub) handleOfferTimeout(tripID, timedOutDriverID string) {
