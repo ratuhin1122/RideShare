@@ -1,6 +1,14 @@
 import { design } from "@/config/design";
 
-export function DriverPanel() {
+interface DriverPanelProps {
+  carType?: string;
+  onCarTypeChange?: (carType: string) => void;
+}
+
+export function DriverPanel({
+  carType = "SEDAN",
+  onCarTypeChange,
+}: DriverPanelProps) {
   return (
     <aside
       className={`${design.presets.surfaceCard} flex flex-col gap-6 p-5 sm:p-6`}
@@ -59,12 +67,13 @@ export function DriverPanel() {
         </label>
         <select
           id="driver-car-type"
-          defaultValue="sedan"
+          value={carType}
+          onChange={(event) => onCarTypeChange?.(event.target.value)}
           className="mt-2 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-emerald-500/40"
         >
-          <option value="sedan">Sedan</option>
-          <option value="suv">SUV</option>
-          <option value="hatchback">Hatchback</option>
+          <option value="SEDAN">Sedan</option>
+          <option value="SUV">SUV</option>
+          <option value="VAN">Van</option>
         </select>
       </div>
 

@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { DriverPanel } from "@/components/DriverPanel";
 import { RideMap } from "@/components/RideMap";
 import { RiderPanel, type TripPreview } from "@/components/RiderPanel";
 import { design } from "@/config/design";
+import { useTabUserId } from "@/lib/user-id";
+import { useGatewayWebSocket } from "@/lib/use-gateway-websocket";
 
 interface MapPageShellProps {
   role: string;
@@ -27,6 +29,27 @@ export function MapPageShell({
   const [preview, setPreview] = useState<TripPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [driverCarType, setDriverCarType] = useState("SEDAN");
+  const userId = useTabUserId();
+  const wsRole = showDriverPanel ? "driver" : "rider";
+  const websocketQuery = useMemo(
+    () =>
+      wsRole === "driver"
+        ? {
+            id: userId ?? "driver",
+            name: "Driver",
+            carType: driverCarType,
+            latitude: "24.8949",
+            longitude: "91.8687",
+          }
+        : undefined,
+    [driverCarType, userId, wsRole],
+  );
+  const { status: websocketStatus } = useGatewayWebSocket({
+    role: wsRole,
+    enabled: showDriverPanel || showRiderPanel,
+    query: websocketQuery,
+  });
 
   async function previewTrip(
     pickup: [number, number],
@@ -63,6 +86,15 @@ export function MapPageShell({
     }
   }
 
+  const websocketLabel =
+    websocketStatus === "connected"
+      ? "Connected"
+      : websocketStatus === "connecting"
+        ? "Connecting"
+        : websocketStatus === "error"
+          ? "Connection error"
+          : "Disconnected";
+
   return (
     <main className="flex-1 bg-[var(--bg-canvas)] transition-colors duration-200">
       <div className={`${design.layout.container} py-8 sm:py-10`}>
@@ -88,6 +120,26 @@ export function MapPageShell({
           </Link>
         </div>
 
+        {(showDriverPanel || showRiderPanel) && (
+          <div
+            className={`${design.presets.pillBadge} mb-4`}
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                websocketStatus === "connected"
+                  ? "bg-emerald-500"
+                  : websocketStatus === "connecting"
+                    ? "animate-pulse bg-amber-500"
+                    : "bg-red-500"
+              }`}
+              aria-hidden="true"
+            />
+            WebSocket: {websocketLabel}
+          </div>
+        )}
+
         <div
           className={
             showDriverPanel || showRiderPanel
@@ -95,7 +147,12 @@ export function MapPageShell({
               : ""
           }
         >
-          {showDriverPanel && <DriverPanel />}
+          {showDriverPanel && (
+            <DriverPanel
+              carType={driverCarType}
+              onCarTypeChange={setDriverCarType}
+            />
+          )}
           {showRiderPanel && (
             <RiderPanel
               preview={preview}
