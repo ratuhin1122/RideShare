@@ -238,6 +238,11 @@ export function MapPageShell({
                   ? lastMessage
                   : null
               }
+              tripStatus={
+                lastMessage?.type === "trip.status"
+                  ? lastMessage
+                  : null
+              }
             />
           )}
           <RideMap

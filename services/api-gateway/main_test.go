@@ -26,6 +26,7 @@ type fakeTripPreviewClient struct {
 type fakeDriverClient struct {
 	registered []*driverv1.RegisterDriverRequest
 	removed    []string
+	available  []*driverv1.Driver
 }
 
 func (c *fakeDriverClient) RegisterDriver(
@@ -58,7 +59,13 @@ func (c *fakeDriverClient) FindAvailableDrivers(
 	request *driverv1.FindAvailableDriversRequest,
 	options ...grpc.CallOption,
 ) (*driverv1.FindAvailableDriversResponse, error) {
-	return &driverv1.FindAvailableDriversResponse{}, nil
+	drivers := make([]*driverv1.Driver, 0)
+	for _, driver := range c.available {
+		if driver.CarType == request.CarType && driver.Available {
+			drivers = append(drivers, driver)
+		}
+	}
+	return &driverv1.FindAvailableDriversResponse{Drivers: drivers}, nil
 }
 
 func (c *fakeTripPreviewClient) PreviewTrip(
@@ -409,5 +416,66 @@ func TestTripAnswerAcceptCountsOnlyOnce(t *testing.T) {
 	}
 	if result["accepted"] != false {
 		t.Fatalf("duplicate answer result = %+v, want rejected", result)
+	}
+}
+
+func TestTripOfferTimeoutBroadcastsNoDrivers(t *testing.T) {
+	fakeDriver := &fakeDriverClient{}
+	hub := newWebsocketHub(defaultFrontendOrigin, fakeDriver)
+	hub.offerTimeout = 20 * time.Millisecond
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws/rider", hub.handleRider)
+	mux.HandleFunc("/ws/driver", hub.handleDriver)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	riderURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/rider"
+	rider, _, err := websocket.DefaultDialer.Dial(riderURL, nil)
+	if err != nil {
+		t.Fatalf("dial rider websocket: %v", err)
+	}
+	defer rider.Close()
+	var riderConnected map[string]any
+	if err := rider.ReadJSON(&riderConnected); err != nil {
+		t.Fatalf("read rider connected: %v", err)
+	}
+
+	driverURL := "ws" + strings.TrimPrefix(server.URL, "http") +
+		"/ws/driver?id=driver-1&name=Alex&carType=SEDAN&latitude=24.8949&longitude=91.8687"
+	driver, _, err := websocket.DefaultDialer.Dial(driverURL, nil)
+	if err != nil {
+		t.Fatalf("dial driver websocket: %v", err)
+	}
+	defer driver.Close()
+	var registered map[string]any
+	if err := driver.ReadJSON(&registered); err != nil {
+		t.Fatalf("read registered: %v", err)
+	}
+
+	trip := map[string]any{"id": "trip-timeout", "vehicleType": "SEDAN"}
+	if err := hub.dispatchTrip("driver-1", trip); err != nil {
+		t.Fatalf("dispatchTrip returned error: %v", err)
+	}
+	var request map[string]any
+	if err := driver.ReadJSON(&request); err != nil {
+		t.Fatalf("read trip request: %v", err)
+	}
+
+	var timeoutMessage map[string]any
+	if err := rider.ReadJSON(&timeoutMessage); err != nil {
+		t.Fatalf("read timeout message: %v", err)
+	}
+	if timeoutMessage["answer"] != "TIMEOUT" {
+		t.Fatalf("unexpected timeout message: %+v", timeoutMessage)
+	}
+
+	var noDriverMessage map[string]any
+	if err := rider.ReadJSON(&noDriverMessage); err != nil {
+		t.Fatalf("read no-driver message: %v", err)
+	}
+	if noDriverMessage["status"] != "NO_DRIVERS_AVAILABLE" ||
+		noDriverMessage["message"] != "No drivers available" {
+		t.Fatalf("unexpected no-driver message: %+v", noDriverMessage)
 	}
 }

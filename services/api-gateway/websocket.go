@@ -33,6 +33,8 @@ type websocketHub struct {
 	pendingTrips   map[string]map[string]any
 	tripAnswers    map[string]map[string]string
 	acceptedTrips  map[string]string
+	offerTimers    map[string]*time.Timer
+	offerTimeout   time.Duration
 	driverClient   driverServiceClient
 	frontendOrigin string
 }
@@ -47,6 +49,9 @@ func (hub *websocketHub) dispatchTrip(driverID string, trip map[string]any) erro
 	tripID, _ := trip["id"].(string)
 	if tripID != "" {
 		hub.pendingTrips[tripID] = cloneMap(trip)
+		if existingTimer := hub.offerTimers[tripID]; existingTimer != nil {
+			existingTimer.Stop()
+		}
 	}
 
 	for connection, registeredDriverID := range hub.driverSockets {
@@ -58,6 +63,11 @@ func (hub *websocketHub) dispatchTrip(driverID string, trip map[string]any) erro
 			}); err != nil {
 				hub.mu.Unlock()
 				return err
+			}
+			if tripID != "" {
+				hub.offerTimers[tripID] = time.AfterFunc(hub.offerTimeout, func() {
+					hub.handleOfferTimeout(tripID, driverID)
+				})
 			}
 			hub.mu.Unlock()
 			return nil
@@ -83,6 +93,8 @@ func newWebsocketHub(frontendOrigin string, driverClient driverServiceClient) *w
 		pendingTrips:   make(map[string]map[string]any),
 		tripAnswers:    make(map[string]map[string]string),
 		acceptedTrips:  make(map[string]string),
+		offerTimers:    make(map[string]*time.Timer),
+		offerTimeout:   15 * time.Second,
 		driverClient:   driverClient,
 		frontendOrigin: frontendOrigin,
 	}
@@ -243,6 +255,10 @@ func (hub *websocketHub) handleTripAnswer(
 		hub.acceptedTrips[tripID] = driverID
 	}
 	pendingTrip := cloneMap(hub.pendingTrips[tripID])
+	if timer := hub.offerTimers[tripID]; timer != nil {
+		timer.Stop()
+		delete(hub.offerTimers, tripID)
+	}
 	hub.mu.Unlock()
 
 	_ = connection.WriteJSON(map[string]any{
@@ -273,6 +289,33 @@ func (hub *websocketHub) broadcastToRiders(message map[string]any) {
 	}
 }
 
+func (hub *websocketHub) handleOfferTimeout(tripID, timedOutDriverID string) {
+	hub.mu.Lock()
+	if _, accepted := hub.acceptedTrips[tripID]; accepted {
+		hub.mu.Unlock()
+		return
+	}
+	if _, alreadyAnswered := hub.tripAnswers[tripID][timedOutDriverID]; alreadyAnswered {
+		hub.mu.Unlock()
+		return
+	}
+	if hub.tripAnswers[tripID] == nil {
+		hub.tripAnswers[tripID] = make(map[string]string)
+	}
+	hub.tripAnswers[tripID][timedOutDriverID] = "TIMEOUT"
+	pendingTrip := cloneMap(hub.pendingTrips[tripID])
+	delete(hub.offerTimers, tripID)
+	hub.mu.Unlock()
+
+	hub.broadcastToRiders(map[string]any{
+		"type":     "trip.answer",
+		"tripId":   tripID,
+		"answer":   "TIMEOUT",
+		"driverId": timedOutDriverID,
+	})
+	hub.redeliverTrip(tripID, timedOutDriverID, pendingTrip)
+}
+
 func (hub *websocketHub) redeliverTrip(tripID string, declinedDriverID string, trip map[string]any) {
 	if hub.driverClient == nil || trip == nil {
 		return
@@ -281,9 +324,10 @@ func (hub *websocketHub) redeliverTrip(tripID string, declinedDriverID string, t
 	vehicleType, ok := parseTripVehicleTypeForDispatch(trip)
 	if !ok {
 		hub.broadcastToRiders(map[string]any{
-			"type":   "trip.status",
-			"tripId": tripID,
-			"status": "NO_DRIVER",
+			"type":    "trip.status",
+			"tripId":  tripID,
+			"status":  "NO_DRIVERS_AVAILABLE",
+			"message": "No drivers available",
 		})
 		return
 	}
@@ -317,9 +361,10 @@ func (hub *websocketHub) redeliverTrip(tripID string, declinedDriverID string, t
 	}
 
 	hub.broadcastToRiders(map[string]any{
-		"type":   "trip.status",
-		"tripId": tripID,
-		"status": "NO_DRIVER",
+		"type":    "trip.status",
+		"tripId":  tripID,
+		"status":  "NO_DRIVERS_AVAILABLE",
+		"message": "No drivers available",
 	})
 }
 

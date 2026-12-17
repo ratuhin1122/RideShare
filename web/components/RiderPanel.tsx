@@ -25,6 +25,7 @@ interface RiderPanelProps {
   createError: string | null;
   onSelectVehicle: (fare: FareOption) => void;
   tripAnswer?: Record<string, unknown> | null;
+  tripStatus?: Record<string, unknown> | null;
 }
 
 function formatFare(fareMinorUnits: number, currencyCode: string) {
@@ -57,6 +58,7 @@ export function RiderPanel({
   createError,
   onSelectVehicle,
   tripAnswer,
+  tripStatus,
 }: RiderPanelProps) {
   return (
     <aside
@@ -112,6 +114,14 @@ export function RiderPanel({
           </p>
           <p className={`${design.typography.caption} mt-1 text-[var(--text-secondary)]`}>
             Trip {String(tripAnswer.tripId ?? "")}
+          </p>
+        </div>
+      )}
+
+      {tripStatus?.status === "NO_DRIVERS_AVAILABLE" && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+          <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
+            {String(tripStatus.message ?? "No drivers available")}
           </p>
         </div>
       )}

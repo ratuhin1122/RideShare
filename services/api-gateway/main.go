@@ -334,6 +334,44 @@ func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient,
 		}
 	})
 
+	mux.HandleFunc("/internal/trips/status", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		defer r.Body.Close()
+		var statusRequest struct {
+			TripID  string `json:"tripId"`
+			Status  string `json:"status"`
+			Message string `json:"message"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&statusRequest); err != nil {
+			http.Error(w, "invalid JSON request", http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(statusRequest.TripID) == "" {
+			http.Error(w, "tripId is required", http.StatusBadRequest)
+			return
+		}
+
+		message := strings.TrimSpace(statusRequest.Message)
+		if message == "" {
+			message = "No drivers available"
+		}
+		websocketHub.broadcastToRiders(map[string]any{
+			"type":    "trip.status",
+			"tripId":  statusRequest.TripID,
+			"status":  "NO_DRIVERS_AVAILABLE",
+			"message": message,
+		})
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(map[string]any{"broadcast": true})
+	})
+
 	mux.HandleFunc("/ws/rider", websocketHub.handleRider)
 	mux.HandleFunc("/ws/driver", websocketHub.handleDriver)
 

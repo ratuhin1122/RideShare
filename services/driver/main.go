@@ -187,6 +187,26 @@ func (s *driverServer) dispatchTripCreated(ctx context.Context, gatewayURL strin
 	}
 	if len(response.Drivers) == 0 {
 		log.Printf("no available %s drivers for trip %q", event.Trip.VehicleType, event.Trip.ID)
+		statusBody, err := json.Marshal(map[string]any{
+			"tripId":  event.Trip.ID,
+			"status":  "NO_DRIVERS_AVAILABLE",
+			"message": "No drivers available",
+		})
+		if err == nil {
+			statusRequest, err := http.NewRequestWithContext(
+				ctx,
+				http.MethodPost,
+				strings.TrimRight(gatewayURL, "/")+"/internal/trips/status",
+				bytes.NewReader(statusBody),
+			)
+			if err == nil {
+				statusRequest.Header.Set("Content-Type", "application/json")
+				httpResponse, err := (&http.Client{Timeout: 5 * time.Second}).Do(statusRequest)
+				if err == nil {
+					httpResponse.Body.Close()
+				}
+			}
+		}
 		return nil
 	}
 
