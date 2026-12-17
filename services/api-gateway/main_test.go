@@ -1,11 +1,31 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
+	"google.golang.org/grpc"
 )
+
+type fakeTripPreviewClient struct {
+	response *tripv1.PreviewTripResponse
+	request  *tripv1.PreviewTripRequest
+	err      error
+}
+
+func (c *fakeTripPreviewClient) PreviewTrip(
+	ctx context.Context,
+	request *tripv1.PreviewTripRequest,
+	options ...grpc.CallOption,
+) (*tripv1.PreviewTripResponse, error) {
+	c.request = request
+	return c.response, c.err
+}
 
 func TestHealth(t *testing.T) {
 	handler := newHandler(defaultFrontendOrigin)
@@ -76,5 +96,68 @@ func TestCORSRejectsUnconfiguredFrontendPreflight(t *testing.T) {
 	}
 	if allowOrigin := response.Header().Get("Access-Control-Allow-Origin"); allowOrigin != "" {
 		t.Fatalf("Access-Control-Allow-Origin = %q, want no allowed origin", allowOrigin)
+	}
+}
+
+func TestTripPreview(t *testing.T) {
+	fakeClient := &fakeTripPreviewClient{
+		response: &tripv1.PreviewTripResponse{
+			DistanceMeters:          754,
+			DurationSeconds:         60,
+			EstimatedFareMinorUnits: 365,
+			CurrencyCode:            "USD",
+			FareId:                  "fare-123",
+			Route: []*tripv1.GeoPoint{
+				{Latitude: 24.8949, Longitude: 91.8687},
+				{Latitude: 24.9, Longitude: 91.87},
+			},
+			Fares: []*tripv1.FareOption{
+				{VehicleType: tripv1.VehicleType_VEHICLE_TYPE_SEDAN, FareMinorUnits: 365, CurrencyCode: "USD"},
+				{VehicleType: tripv1.VehicleType_VEHICLE_TYPE_SUV, FareMinorUnits: 548, CurrencyCode: "USD"},
+				{VehicleType: tripv1.VehicleType_VEHICLE_TYPE_VAN, FareMinorUnits: 676, CurrencyCode: "USD"},
+			},
+		},
+	}
+	handler := newHandlerWithTrip(defaultFrontendOrigin, fakeClient)
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/trip/preview",
+		strings.NewReader(`{"pickup":{"latitude":24.8949,"longitude":91.8687},"destination":{"latitude":24.9,"longitude":91.87}}`),
+	)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+	if fakeClient.request == nil ||
+		fakeClient.request.Pickup.Latitude != 24.8949 ||
+		fakeClient.request.Destination.Latitude != 24.9 {
+		t.Fatalf("unexpected gRPC request: %+v", fakeClient.request)
+	}
+
+	var body previewTripResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body.DistanceMeters != 754 || body.FareID != "fare-123" || len(body.Fares) != 3 {
+		t.Fatalf("unexpected response: %+v", body)
+	}
+	if body.Fares[0].VehicleType != "SEDAN" {
+		t.Fatalf("Sedan vehicle type = %q, want SEDAN", body.Fares[0].VehicleType)
+	}
+}
+
+func TestTripPreviewRequiresCoordinates(t *testing.T) {
+	handler := newHandlerWithTrip(defaultFrontendOrigin, &fakeTripPreviewClient{})
+	request := httptest.NewRequest(http.MethodPost, "/trip/preview", strings.NewReader(`{"pickup":{},"destination":{}}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want BadRequest", response.Code)
 	}
 }

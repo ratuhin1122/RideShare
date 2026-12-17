@@ -25,6 +25,9 @@ spec:
         - name: api-gateway
           image: rideshare/api-gateway:local
           imagePullPolicy: IfNotPresent
+          env:
+            - name: TRIP_GRPC_ADDRESS
+              value: "trip:50051"
           ports:
             - name: http
               containerPort: 8081

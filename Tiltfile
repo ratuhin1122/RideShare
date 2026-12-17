@@ -10,7 +10,7 @@ allow_k8s_contexts(expected_context)
 
 docker_build(
     "rideshare/api-gateway:local",
-    "services/api-gateway",
+    ".",
     dockerfile="services/api-gateway/Dockerfile",
     target="dev",
     live_update=[
@@ -20,6 +20,7 @@ docker_build(
             "services/api-gateway/dev-entrypoint.sh",
         ]),
         sync("services/api-gateway/main.go", "/src/main.go"),
+        sync("services/trip/gen", "/trip/gen"),
         run(
             "cd /src && go build -o /tmp/api-gateway.new . "
             + "&& mv /tmp/api-gateway.new /tmp/api-gateway "

@@ -1,28 +1,84 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 const (
 	defaultFrontendOrigin = "http://localhost:3000"
+	defaultTripAddress    = "trip:50051"
 	listenAddress         = ":8081"
 )
+
+type previewTripRequest struct {
+	Pickup      *inputGeoPoint `json:"pickup"`
+	Destination *inputGeoPoint `json:"destination"`
+}
+
+type geoPoint struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
+type inputGeoPoint struct {
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
+}
+
+type fareOption struct {
+	VehicleType    string `json:"vehicleType"`
+	FareMinorUnits int64  `json:"fareMinorUnits"`
+	CurrencyCode   string `json:"currencyCode"`
+}
+
+type previewTripResponse struct {
+	DistanceMeters          int64        `json:"distanceMeters"`
+	DurationSeconds         int64        `json:"durationSeconds"`
+	EstimatedFareMinorUnits int64        `json:"estimatedFareMinorUnits"`
+	CurrencyCode            string       `json:"currencyCode"`
+	Route                   []geoPoint   `json:"route"`
+	FareID                  string       `json:"fareId"`
+	Fares                   []fareOption `json:"fares"`
+}
+
+type tripPreviewClient interface {
+	PreviewTrip(context.Context, *tripv1.PreviewTripRequest, ...grpc.CallOption) (*tripv1.PreviewTripResponse, error)
+}
 
 func main() {
 	frontendOrigin := strings.TrimSpace(os.Getenv("FRONTEND_ORIGIN"))
 	if frontendOrigin == "" {
 		frontendOrigin = defaultFrontendOrigin
 	}
+	tripAddress := strings.TrimSpace(os.Getenv("TRIP_GRPC_ADDRESS"))
+	if tripAddress == "" {
+		tripAddress = defaultTripAddress
+	}
+
+	tripConnection, err := grpc.NewClient(
+		tripAddress,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		log.Fatalf("create trip gRPC client: %v", err)
+	}
+	defer tripConnection.Close()
 
 	server := &http.Server{
 		Addr:              listenAddress,
-		Handler:           newHandler(frontendOrigin),
+		Handler:           newHandlerWithTrip(frontendOrigin, tripv1.NewTripServiceClient(tripConnection)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -33,6 +89,10 @@ func main() {
 }
 
 func newHandler(frontendOrigin string) http.Handler {
+	return newHandlerWithTrip(frontendOrigin, nil)
+}
+
+func newHandlerWithTrip(frontendOrigin string, tripClient tripPreviewClient) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -47,7 +107,107 @@ func newHandler(frontendOrigin string) http.Handler {
 		}
 	})
 
+	mux.HandleFunc("/trip/preview", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST, OPTIONS")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if tripClient == nil {
+			http.Error(w, "trip service is not configured", http.StatusServiceUnavailable)
+			return
+		}
+
+		defer r.Body.Close()
+		var request previewTripRequest
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil {
+			http.Error(w, "invalid JSON request", http.StatusBadRequest)
+			return
+		}
+		if request.Pickup == nil || request.Destination == nil {
+			http.Error(w, "pickup and destination are required", http.StatusBadRequest)
+			return
+		}
+		if !validHTTPCoordinate(request.Pickup) || !validHTTPCoordinate(request.Destination) {
+			http.Error(w, "pickup and destination must contain valid coordinates", http.StatusBadRequest)
+			return
+		}
+
+		grpcResponse, err := tripClient.PreviewTrip(r.Context(), &tripv1.PreviewTripRequest{
+			Pickup: &tripv1.GeoPoint{
+				Latitude:  *request.Pickup.Latitude,
+				Longitude: *request.Pickup.Longitude,
+			},
+			Destination: &tripv1.GeoPoint{
+				Latitude:  *request.Destination.Latitude,
+				Longitude: *request.Destination.Longitude,
+			},
+		})
+		if err != nil {
+			log.Printf("preview trip: %v", err)
+			http.Error(w, "trip preview failed", http.StatusBadGateway)
+			return
+		}
+
+		response := previewTripResponse{
+			DistanceMeters:          grpcResponse.DistanceMeters,
+			DurationSeconds:         grpcResponse.DurationSeconds,
+			EstimatedFareMinorUnits: grpcResponse.EstimatedFareMinorUnits,
+			CurrencyCode:            grpcResponse.CurrencyCode,
+			Route:                   make([]geoPoint, 0, len(grpcResponse.Route)),
+			FareID:                  grpcResponse.FareId,
+			Fares:                   make([]fareOption, 0, len(grpcResponse.Fares)),
+		}
+		for _, point := range grpcResponse.Route {
+			response.Route = append(response.Route, geoPoint{
+				Latitude:  point.Latitude,
+				Longitude: point.Longitude,
+			})
+		}
+		for _, fare := range grpcResponse.Fares {
+			response.Fares = append(response.Fares, fareOption{
+				VehicleType:    fmtVehicleType(fare.VehicleType),
+				FareMinorUnits: fare.FareMinorUnits,
+				CurrencyCode:   fare.CurrencyCode,
+			})
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			log.Printf("write trip preview response: %v", err)
+		}
+	})
+
 	return corsMiddleware(frontendOrigin, mux)
+}
+
+func fmtVehicleType(vehicleType tripv1.VehicleType) string {
+	switch vehicleType {
+	case tripv1.VehicleType_VEHICLE_TYPE_SEDAN:
+		return "SEDAN"
+	case tripv1.VehicleType_VEHICLE_TYPE_SUV:
+		return "SUV"
+	case tripv1.VehicleType_VEHICLE_TYPE_VAN:
+		return "VAN"
+	default:
+		return "UNSPECIFIED"
+	}
+}
+
+func validHTTPCoordinate(point *inputGeoPoint) bool {
+	return point != nil &&
+		point.Latitude != nil &&
+		point.Longitude != nil &&
+		!math.IsNaN(*point.Latitude) &&
+		!math.IsInf(*point.Latitude, 0) &&
+		!math.IsNaN(*point.Longitude) &&
+		!math.IsInf(*point.Longitude, 0) &&
+		*point.Latitude >= -90 &&
+		*point.Latitude <= 90 &&
+		*point.Longitude >= -180 &&
+		*point.Longitude <= 180
 }
 
 func corsMiddleware(frontendOrigin string, next http.Handler) http.Handler {

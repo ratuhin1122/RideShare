@@ -29,3 +29,13 @@ kubectl port-forward service/api-gateway 8081:8081
 ```
 
 With port forwarding running, check `http://localhost:8081/health`.
+
+`POST /trip/preview` forwards pickup and destination coordinates to the trip
+gRPC service. Example:
+
+```json
+{
+  "pickup": {"latitude": 24.8949, "longitude": 91.8687},
+  "destination": {"latitude": 24.9, "longitude": 91.87}
+}
+```
