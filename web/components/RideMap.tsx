@@ -13,14 +13,26 @@ type LocationStatus = "locating" | "browser" | "fallback";
 interface RideMapProps {
   className?: string;
   enableDestinationSelection?: boolean;
+  route?: Array<{ latitude: number; longitude: number }> | null;
+  onDestinationPin?: (pickup: [number, number], destination: [number, number]) => void;
 }
 
 export function RideMap({
   className = "h-[460px] sm:h-[540px]",
   enableDestinationSelection = false,
+  route = null,
+  onDestinationPin,
 }: RideMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<import("leaflet").Map | null>(null);
+  const routeLayerRef = useRef<import("leaflet").Polyline | null>(null);
+  const pickupRef = useRef<[number, number]>(SYLHET_CENTER);
+  const destinationCallbackRef = useRef(onDestinationPin);
   const [status, setStatus] = useState<LocationStatus>("locating");
+
+  useEffect(() => {
+    destinationCallbackRef.current = onDestinationPin;
+  }, [onDestinationPin]);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +50,7 @@ export function RideMap({
         DEFAULT_ZOOM,
       );
       map = initializedMap;
+      mapRef.current = initializedMap;
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution:
@@ -57,21 +70,22 @@ export function RideMap({
 
       if (enableDestinationSelection) {
         initializedMap.on("click", (event) => {
+          const destination: [number, number] = [event.latlng.lat, event.latlng.lng];
           if (destinationMarker) {
             destinationMarker.setLatLng(event.latlng).openPopup();
-            return;
+          } else {
+            destinationMarker = L.circleMarker(event.latlng, {
+              radius: 8,
+              color: "#ffffff",
+              weight: 3,
+              fillColor: "#3b82f6",
+              fillOpacity: 1,
+            })
+              .addTo(initializedMap)
+              .bindPopup("Destination")
+              .openPopup();
           }
-
-          destinationMarker = L.circleMarker(event.latlng, {
-            radius: 8,
-            color: "#ffffff",
-            weight: 3,
-            fillColor: "#3b82f6",
-            fillOpacity: 1,
-          })
-            .addTo(initializedMap)
-            .bindPopup("Destination")
-            .openPopup();
+          destinationCallbackRef.current?.(pickupRef.current, destination);
         });
       }
 
@@ -89,6 +103,7 @@ export function RideMap({
             position.coords.latitude,
             position.coords.longitude,
           ];
+          pickupRef.current = coords;
           initializedMap.setView(coords, USER_ZOOM);
           marker.setLatLng(coords).setPopupContent("Pickup location");
           setStatus("browser");
@@ -111,8 +126,51 @@ export function RideMap({
     return () => {
       cancelled = true;
       map?.remove();
+      mapRef.current = null;
+      routeLayerRef.current = null;
     };
   }, [enableDestinationSelection]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function drawRoute() {
+      if (!mapRef.current) {
+        return;
+      }
+      const L = (await import("leaflet")).default;
+      if (cancelled || !mapRef.current) {
+        return;
+      }
+
+      if (routeLayerRef.current) {
+        routeLayerRef.current.remove();
+        routeLayerRef.current = null;
+      }
+      if (!route?.length) {
+        return;
+      }
+
+      const points: [number, number][] = route.map((point) => [
+        point.latitude,
+        point.longitude,
+      ]);
+      routeLayerRef.current = L.polyline(points, {
+        color: "#10b981",
+        weight: 5,
+        opacity: 0.9,
+      }).addTo(mapRef.current);
+      mapRef.current.fitBounds(routeLayerRef.current.getBounds(), {
+        padding: [32, 32],
+        maxZoom: 15,
+      });
+    }
+
+    void drawRoute();
+    return () => {
+      cancelled = true;
+    };
+  }, [route]);
 
   const statusLabel =
     status === "browser"

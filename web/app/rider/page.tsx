@@ -7,6 +7,7 @@ export default function RiderPage() {
       title="Rider Map"
       description="Choose a destination by clicking the map. Your pickup location is marked automatically."
       enableDestinationSelection
+      showRiderPanel
     />
   );
 }
