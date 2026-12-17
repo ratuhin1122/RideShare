@@ -72,12 +72,36 @@ docker_build(
     ],
 )
 
+docker_build(
+    "rideshare/driver:local",
+    "services/driver",
+    dockerfile="services/driver/Dockerfile",
+    target="dev",
+    live_update=[
+        fall_back_on([
+            "services/driver/go.mod",
+            "services/driver/go.sum",
+            "services/driver/Dockerfile",
+            "services/driver/dev-entrypoint.sh",
+        ]),
+        sync("services/driver/main.go", "/src/main.go"),
+        sync("services/driver/gen", "/src/gen"),
+        run(
+            "cd /src && go build -o /tmp/driver-service.new . "
+            + "&& mv /tmp/driver-service.new /tmp/driver-service "
+            + "&& kill -TERM $(cat /tmp/driver-service.pid)"
+        ),
+    ],
+)
+
 k8s_yaml([
     "infra/k8s/api-gateway.yaml",
+    "infra/k8s/driver.yaml",
     "infra/k8s/trip.yaml",
     "infra/k8s/web.yaml",
 ])
 
 k8s_resource("api-gateway", port_forwards=8081)
+k8s_resource("driver", port_forwards=50052)
 k8s_resource("trip", port_forwards=50051)
 k8s_resource("web", port_forwards=3000)

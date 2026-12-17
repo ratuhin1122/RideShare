@@ -1,0 +1,78 @@
+package main
+
+import (
+	"context"
+	"testing"
+
+	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func registerTestDriver(t *testing.T, server *driverServer, id string, carType driverv1.CarType) *driverv1.Driver {
+	t.Helper()
+	driver, err := server.RegisterDriver(context.Background(), &driverv1.RegisterDriverRequest{
+		Id:        id,
+		Name:      "Test Driver",
+		CarType:   carType,
+		Latitude:  24.8949,
+		Longitude: 91.8687,
+	})
+	if err != nil {
+		t.Fatalf("RegisterDriver returned error: %v", err)
+	}
+	return driver
+}
+
+func TestRegisterAndFindAvailableDrivers(t *testing.T) {
+	server := newDriverServer()
+	sedan := registerTestDriver(t, server, "sedan-1", driverv1.CarType_CAR_TYPE_SEDAN)
+	registerTestDriver(t, server, "suv-1", driverv1.CarType_CAR_TYPE_SUV)
+
+	response, err := server.FindAvailableDrivers(context.Background(), &driverv1.FindAvailableDriversRequest{
+		CarType: driverv1.CarType_CAR_TYPE_SEDAN,
+	})
+	if err != nil {
+		t.Fatalf("FindAvailableDrivers returned error: %v", err)
+	}
+	if len(response.Drivers) != 1 || response.Drivers[0].Id != sedan.Id {
+		t.Fatalf("unexpected sedan drivers: %+v", response.Drivers)
+	}
+}
+
+func TestRemoveDriver(t *testing.T) {
+	server := newDriverServer()
+	registerTestDriver(t, server, "van-1", driverv1.CarType_CAR_TYPE_VAN)
+
+	removed, err := server.RemoveDriver(context.Background(), &driverv1.RemoveDriverRequest{Id: "van-1"})
+	if err != nil {
+		t.Fatalf("RemoveDriver returned error: %v", err)
+	}
+	if !removed.Removed {
+		t.Fatal("RemoveDriver did not remove the registered driver")
+	}
+
+	response, err := server.FindAvailableDrivers(context.Background(), &driverv1.FindAvailableDriversRequest{
+		CarType: driverv1.CarType_CAR_TYPE_VAN,
+	})
+	if err != nil {
+		t.Fatalf("FindAvailableDrivers returned error: %v", err)
+	}
+	if len(response.Drivers) != 0 {
+		t.Fatalf("removed driver still returned: %+v", response.Drivers)
+	}
+}
+
+func TestRegisterRejectsInvalidCarType(t *testing.T) {
+	server := newDriverServer()
+	_, err := server.RegisterDriver(context.Background(), &driverv1.RegisterDriverRequest{
+		Id:        "invalid",
+		Name:      "Invalid",
+		CarType:   driverv1.CarType_CAR_TYPE_UNSPECIFIED,
+		Latitude:  24.8949,
+		Longitude: 91.8687,
+	})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("status = %v, want InvalidArgument", status.Code(err))
+	}
+}

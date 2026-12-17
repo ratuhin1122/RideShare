@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package rideshare.driver.v1;
+
+option go_package = "github.com/ratuhin1122/RideShare/services/driver/gen/driverv1;driverv1";
+
+service DriverService {
+  rpc RegisterDriver(RegisterDriverRequest) returns (Driver);
+  rpc RemoveDriver(RemoveDriverRequest) returns (RemoveDriverResponse);
+  rpc FindAvailableDrivers(FindAvailableDriversRequest) returns (FindAvailableDriversResponse);
+}
+
+enum CarType {
+  CAR_TYPE_UNSPECIFIED = 0;
+  CAR_TYPE_SEDAN = 1;
+  CAR_TYPE_SUV = 2;
+  CAR_TYPE_VAN = 3;
+}
+
+message Driver {
+  string id = 1;
+  string name = 2;
+  CarType car_type = 3;
+  double latitude = 4;
+  double longitude = 5;
+  bool available = 6;
+}
+
+message RegisterDriverRequest {
+  string id = 1;
+  string name = 2;
+  CarType car_type = 3;
+  double latitude = 4;
+  double longitude = 5;
+}
+
+message RemoveDriverRequest {
+  string id = 1;
+}
+
+message RemoveDriverResponse {
+  bool removed = 1;
+}
+
+message FindAvailableDriversRequest {
+  CarType car_type = 1;
+}
+
+message FindAvailableDriversResponse {
+  repeated Driver drivers = 1;
+}
