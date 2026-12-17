@@ -329,3 +329,85 @@ func TestTripDispatchRejectsDisconnectedDriver(t *testing.T) {
 		t.Fatalf("status = %d, want NotFound", response.Code)
 	}
 }
+
+func TestTripAnswerAcceptCountsOnlyOnce(t *testing.T) {
+	fakeDriver := &fakeDriverClient{}
+	hub := newWebsocketHub(defaultFrontendOrigin, fakeDriver)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws/rider", hub.handleRider)
+	mux.HandleFunc("/ws/driver", hub.handleDriver)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	riderURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/rider"
+	rider, _, err := websocket.DefaultDialer.Dial(riderURL, nil)
+	if err != nil {
+		t.Fatalf("dial rider websocket: %v", err)
+	}
+	defer rider.Close()
+	var riderConnected map[string]any
+	if err := rider.ReadJSON(&riderConnected); err != nil {
+		t.Fatalf("read rider connected: %v", err)
+	}
+
+	driverURL := "ws" + strings.TrimPrefix(server.URL, "http") +
+		"/ws/driver?id=driver-1&name=Alex&carType=SEDAN&latitude=24.8949&longitude=91.8687"
+	driver, _, err := websocket.DefaultDialer.Dial(driverURL, nil)
+	if err != nil {
+		t.Fatalf("dial driver websocket: %v", err)
+	}
+	defer driver.Close()
+	var registered map[string]any
+	if err := driver.ReadJSON(&registered); err != nil {
+		t.Fatalf("read registered: %v", err)
+	}
+
+	trip := map[string]any{
+		"id":          "trip-1",
+		"vehicleType": "SEDAN",
+	}
+	if err := hub.dispatchTrip("driver-1", trip); err != nil {
+		t.Fatalf("dispatchTrip returned error: %v", err)
+	}
+	var request map[string]any
+	if err := driver.ReadJSON(&request); err != nil {
+		t.Fatalf("read trip request: %v", err)
+	}
+
+	if err := driver.WriteJSON(map[string]any{
+		"type":   "trip.answer",
+		"tripId": "trip-1",
+		"answer": "ACCEPT",
+	}); err != nil {
+		t.Fatalf("write first answer: %v", err)
+	}
+	var result map[string]any
+	if err := driver.ReadJSON(&result); err != nil {
+		t.Fatalf("read answer result: %v", err)
+	}
+	if result["accepted"] != true {
+		t.Fatalf("first answer result = %+v", result)
+	}
+
+	var riderAnswer map[string]any
+	if err := rider.ReadJSON(&riderAnswer); err != nil {
+		t.Fatalf("read rider answer: %v", err)
+	}
+	if riderAnswer["answer"] != "ACCEPT" {
+		t.Fatalf("rider answer = %+v", riderAnswer)
+	}
+
+	if err := driver.WriteJSON(map[string]any{
+		"type":   "trip.answer",
+		"tripId": "trip-1",
+		"answer": "DECLINE",
+	}); err != nil {
+		t.Fatalf("write duplicate answer: %v", err)
+	}
+	if err := driver.ReadJSON(&result); err != nil {
+		t.Fatalf("read duplicate answer result: %v", err)
+	}
+	if result["accepted"] != false {
+		t.Fatalf("duplicate answer result = %+v, want rejected", result)
+	}
+}

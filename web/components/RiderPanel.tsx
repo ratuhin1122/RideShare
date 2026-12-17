@@ -24,6 +24,7 @@ interface RiderPanelProps {
   createdTripID: string | null;
   createError: string | null;
   onSelectVehicle: (fare: FareOption) => void;
+  tripAnswer?: Record<string, unknown> | null;
 }
 
 function formatFare(fareMinorUnits: number, currencyCode: string) {
@@ -55,6 +56,7 @@ export function RiderPanel({
   createdTripID,
   createError,
   onSelectVehicle,
+  tripAnswer,
 }: RiderPanelProps) {
   return (
     <aside
@@ -97,6 +99,19 @@ export function RiderPanel({
           </p>
           <p className={`${design.typography.caption} mt-1 break-all text-[var(--text-secondary)]`}>
             {createdTripID}
+          </p>
+        </div>
+      )}
+
+      {tripAnswer && (
+        <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-muted)] p-4">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">
+            {String(tripAnswer.answer ?? "").toUpperCase() === "ACCEPT"
+              ? "Driver accepted the trip"
+              : "Driver declined the trip"}
+          </p>
+          <p className={`${design.typography.caption} mt-1 text-[var(--text-secondary)]`}>
+            Trip {String(tripAnswer.tripId ?? "")}
           </p>
         </div>
       )}

@@ -54,11 +54,20 @@ export function MapPageShell({
         : undefined,
     [driverCarType, userId, wsRole],
   );
-  const { status: websocketStatus, lastMessage } = useGatewayWebSocket({
-    role: wsRole,
-    enabled: showDriverPanel || showRiderPanel,
-    query: websocketQuery,
-  });
+  const { status: websocketStatus, lastMessage, sendMessage } =
+    useGatewayWebSocket({
+      role: wsRole,
+      enabled: showDriverPanel || showRiderPanel,
+      query: websocketQuery,
+    });
+
+  function answerTrip(tripId: string, answer: "ACCEPT" | "DECLINE") {
+    sendMessage({
+      type: "trip.answer",
+      tripId,
+      answer,
+    });
+  }
 
   async function previewTrip(
     pickup: [number, number],
@@ -212,6 +221,7 @@ export function MapPageShell({
                   ? lastMessage
                   : null
               }
+              onAnswer={answerTrip}
             />
           )}
           {showRiderPanel && (
@@ -223,6 +233,11 @@ export function MapPageShell({
               createdTripID={createdTripID}
               createError={createTripError}
               onSelectVehicle={createTrip}
+              tripAnswer={
+                lastMessage?.type === "trip.answer"
+                  ? lastMessage
+                  : null
+              }
             />
           )}
           <RideMap

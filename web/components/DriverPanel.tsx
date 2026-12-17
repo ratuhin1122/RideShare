@@ -1,16 +1,20 @@
 import { design } from "@/config/design";
+import { useState } from "react";
 
 interface DriverPanelProps {
   carType?: string;
   onCarTypeChange?: (carType: string) => void;
   tripRequest?: Record<string, unknown> | null;
+  onAnswer?: (tripId: string, answer: "ACCEPT" | "DECLINE") => void;
 }
 
 export function DriverPanel({
   carType = "SEDAN",
   onCarTypeChange,
   tripRequest,
+  onAnswer,
 }: DriverPanelProps) {
+  const [answeredTripId, setAnsweredTripId] = useState<string | null>(null);
   const trip =
     typeof tripRequest?.trip === "object" && tripRequest.trip !== null
       ? (tripRequest.trip as Record<string, unknown>)
@@ -102,6 +106,51 @@ export function DriverPanel({
           <p className={`${design.typography.caption} mt-1 break-all text-[var(--text-secondary)]`}>
             Trip {String(trip.id ?? "")}
           </p>
+        </div>
+      )}
+
+      {trip && String(trip.id ?? "") && answeredTripId !== String(trip.id) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6">
+          <div
+            className={`${design.presets.surfaceCard} w-full max-w-sm p-6`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trip-request-title"
+          >
+            <p className={`${design.typography.caption} font-semibold uppercase tracking-wider text-[var(--text-muted)]`}>
+              Incoming trip
+            </p>
+            <h2 id="trip-request-title" className={`mt-2 ${design.typography.h2} text-[var(--text-primary)]`}>
+              Accept this ride?
+            </h2>
+            <p className={`mt-2 break-all ${design.typography.bodySm} text-[var(--text-secondary)]`}>
+              Trip {String(trip.id)}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const tripId = String(trip.id);
+                  setAnsweredTripId(tripId);
+                  onAnswer?.(tripId, "DECLINE");
+                }}
+                className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-muted)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]"
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const tripId = String(trip.id);
+                  setAnsweredTripId(tripId);
+                  onAnswer?.(tripId, "ACCEPT");
+                }}
+                className={`${design.presets.primaryAction} justify-center px-4 py-3 text-sm`}
+              >
+                Accept
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </aside>
