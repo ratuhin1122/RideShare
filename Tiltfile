@@ -76,7 +76,7 @@ docker_build(
 
 docker_build(
     "rideshare/driver:local",
-    "services/driver",
+    ".",
     dockerfile="services/driver/Dockerfile",
     target="dev",
     live_update=[

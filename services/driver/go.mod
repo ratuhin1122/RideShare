@@ -3,9 +3,13 @@ module github.com/ratuhin1122/RideShare/services/driver
 go 1.22
 
 require (
+	github.com/rabbitmq/amqp091-go v1.10.0
+	github.com/ratuhin1122/RideShare/shared v0.0.0
 	google.golang.org/grpc v1.70.0
 	google.golang.org/protobuf v1.36.6
 )
+
+replace github.com/ratuhin1122/RideShare/shared => ../../shared
 
 require (
 	golang.org/x/net v0.32.0 // indirect

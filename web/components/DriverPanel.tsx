@@ -3,12 +3,19 @@ import { design } from "@/config/design";
 interface DriverPanelProps {
   carType?: string;
   onCarTypeChange?: (carType: string) => void;
+  tripRequest?: Record<string, unknown> | null;
 }
 
 export function DriverPanel({
   carType = "SEDAN",
   onCarTypeChange,
+  tripRequest,
 }: DriverPanelProps) {
+  const trip =
+    typeof tripRequest?.trip === "object" && tripRequest.trip !== null
+      ? (tripRequest.trip as Record<string, unknown>)
+      : null;
+
   return (
     <aside
       className={`${design.presets.surfaceCard} flex flex-col gap-6 p-5 sm:p-6`}
@@ -86,6 +93,17 @@ export function DriverPanel({
           Waiting for a rider
         </p>
       </div>
+
+      {trip && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+            New trip request
+          </p>
+          <p className={`${design.typography.caption} mt-1 break-all text-[var(--text-secondary)]`}>
+            Trip {String(trip.id ?? "")}
+          </p>
+        </div>
+      )}
     </aside>
   );
 }

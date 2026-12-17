@@ -54,7 +54,7 @@ export function MapPageShell({
         : undefined,
     [driverCarType, userId, wsRole],
   );
-  const { status: websocketStatus } = useGatewayWebSocket({
+  const { status: websocketStatus, lastMessage } = useGatewayWebSocket({
     role: wsRole,
     enabled: showDriverPanel || showRiderPanel,
     query: websocketQuery,
@@ -207,6 +207,11 @@ export function MapPageShell({
             <DriverPanel
               carType={driverCarType}
               onCarTypeChange={setDriverCarType}
+              tripRequest={
+                lastMessage?.type === "trip.request"
+                  ? lastMessage
+                  : null
+              }
             />
           )}
           {showRiderPanel && (

@@ -2,9 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
+	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -74,5 +79,52 @@ func TestRegisterRejectsInvalidCarType(t *testing.T) {
 	})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("status = %v, want InvalidArgument", status.Code(err))
+	}
+}
+
+func TestDispatchTripCreatedToMatchingDriver(t *testing.T) {
+	server := newDriverServer()
+	registerTestDriver(t, server, "sedan-a", driverv1.CarType_CAR_TYPE_SEDAN)
+	registerTestDriver(t, server, "suv-a", driverv1.CarType_CAR_TYPE_SUV)
+
+	dispatched := make(chan map[string]any, 1)
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/internal/trips/dispatch" {
+			t.Fatalf("unexpected gateway request: %s %s", r.Method, r.URL.Path)
+		}
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatalf("decode gateway payload: %v", err)
+		}
+		dispatched <- payload
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer gateway.Close()
+
+	eventBody := []byte(`{
+		"event":"trip.created",
+		"trip":{
+			"id":"trip-1",
+			"riderId":"rider-1",
+			"fareId":"fare-1",
+			"vehicleType":"SEDAN",
+			"status":"CREATED",
+			"pickup":{"latitude":24.8949,"longitude":91.8687},
+			"destination":{"latitude":24.9,"longitude":91.87},
+			"fareMinorUnits":365,
+			"currencyCode":"USD"
+		}
+	}`)
+	delivery := &rabbitmq.Delivery{
+		Delivery: amqp.Delivery{Body: eventBody},
+	}
+
+	if err := server.dispatchTripCreated(context.Background(), gateway.URL, delivery); err != nil {
+		t.Fatalf("dispatchTripCreated returned error: %v", err)
+	}
+
+	payload := <-dispatched
+	if payload["driverId"] != "sedan-a" {
+		t.Fatalf("dispatched driver = %v, want sedan-a", payload["driverId"])
 	}
 }

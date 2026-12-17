@@ -32,6 +32,29 @@ type websocketHub struct {
 	frontendOrigin string
 }
 
+type tripDispatchRequest struct {
+	DriverID string         `json:"driverId"`
+	Trip     map[string]any `json:"trip"`
+}
+
+func (hub *websocketHub) dispatchTrip(driverID string, trip map[string]any) error {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+
+	for connection, registeredDriverID := range hub.driverSockets {
+		if registeredDriverID == driverID {
+			if err := connection.WriteJSON(map[string]any{
+				"type": "trip.request",
+				"trip": trip,
+			}); err != nil {
+				return err
+			}
+			return nil
+		}
+	}
+	return &websocketProtocolError{message: "matching driver is not connected"}
+}
+
 func newWebsocketHub(frontendOrigin string, driverClient driverServiceClient) *websocketHub {
 	hub := &websocketHub{
 		riderSockets:   make(map[*websocket.Conn]struct{}),

@@ -313,3 +313,19 @@ func TestDriverWebSocketRegistersAndRemoves(t *testing.T) {
 		t.Fatalf("removed IDs = %+v, want driver-1", fakeDriver.removed)
 	}
 }
+
+func TestTripDispatchRejectsDisconnectedDriver(t *testing.T) {
+	handler := newHandlerWithServices(defaultFrontendOrigin, nil, nil)
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/internal/trips/dispatch",
+		strings.NewReader(`{"driverId":"missing","trip":{"id":"trip-1"}}`),
+	)
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want NotFound", response.Code)
+	}
+}

@@ -39,6 +39,9 @@ export function useGatewayWebSocket({
   const [status, setStatus] = useState<WebSocketConnectionStatus>(
     enabled ? "connecting" : "disconnected",
   );
+  const [lastMessage, setLastMessage] = useState<Record<string, unknown> | null>(
+    null,
+  );
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -60,6 +63,16 @@ export function useGatewayWebSocket({
       socket.onopen = () => {
         if (!disposed) {
           setStatus("connected");
+        }
+      };
+      socket.onmessage = (event) => {
+        if (disposed) {
+          return;
+        }
+        try {
+          setLastMessage(JSON.parse(event.data) as Record<string, unknown>);
+        } catch {
+          setLastMessage(null);
         }
       };
       socket.onclose = () => {
@@ -87,5 +100,5 @@ export function useGatewayWebSocket({
     };
   }, [enabled, role, query]);
 
-  return { status };
+  return { status, lastMessage };
 }

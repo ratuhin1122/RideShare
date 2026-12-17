@@ -138,6 +138,7 @@ func newHandlerWithTrip(frontendOrigin string, tripClient tripPreviewClient) htt
 
 func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient, driverClient driverServiceClient) http.Handler {
 	mux := http.NewServeMux()
+	websocketHub := newWebsocketHub(frontendOrigin, driverClient)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET, OPTIONS")
@@ -298,7 +299,41 @@ func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient,
 		}
 	})
 
-	websocketHub := newWebsocketHub(frontendOrigin, driverClient)
+	mux.HandleFunc("/internal/trips/dispatch", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		defer r.Body.Close()
+		var request tripDispatchRequest
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil {
+			http.Error(w, "invalid JSON request", http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(request.DriverID) == "" || request.Trip == nil {
+			http.Error(w, "driverId and trip are required", http.StatusBadRequest)
+			return
+		}
+
+		if err := websocketHub.dispatchTrip(request.DriverID, request.Trip); err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		if err := json.NewEncoder(w).Encode(map[string]any{
+			"dispatched": true,
+			"driverId":   request.DriverID,
+		}); err != nil {
+			log.Printf("write trip dispatch response: %v", err)
+		}
+	})
+
 	mux.HandleFunc("/ws/rider", websocketHub.handleRider)
 	mux.HandleFunc("/ws/driver", websocketHub.handleDriver)
 
