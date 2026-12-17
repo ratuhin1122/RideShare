@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package rideshare.trip.v1;
+
+option go_package = "github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;tripv1";
+
+service TripService {
+  rpc PreviewTrip(PreviewTripRequest) returns (PreviewTripResponse);
+}
+
+message GeoPoint {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+message PreviewTripRequest {
+  GeoPoint pickup = 1;
+  GeoPoint destination = 2;
+}
+
+message PreviewTripResponse {
+  // Estimated route distance in meters.
+  int64 distance_meters = 1;
+  // Estimated route duration in seconds.
+  int64 duration_seconds = 2;
+  // Estimated fare in the minor unit of currency_code.
+  int64 estimated_fare_minor_units = 3;
+  // ISO 4217 currency code for the estimated fare.
+  string currency_code = 4;
+}
