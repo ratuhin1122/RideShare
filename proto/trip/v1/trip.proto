@@ -6,6 +6,7 @@ option go_package = "github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;t
 
 service TripService {
   rpc PreviewTrip(PreviewTripRequest) returns (PreviewTripResponse);
+  rpc GetFare(GetFareRequest) returns (FareQuote);
 }
 
 message GeoPoint {
@@ -29,4 +30,30 @@ message PreviewTripResponse {
   string currency_code = 4;
   // Ordered coordinates along the OSRM route.
   repeated GeoPoint route = 5;
+  // ID of the in-memory fare quote.
+  string fare_id = 6;
+  // Fare options calculated for all supported vehicle types.
+  repeated FareOption fares = 7;
+}
+
+enum VehicleType {
+  VEHICLE_TYPE_UNSPECIFIED = 0;
+  VEHICLE_TYPE_SEDAN = 1;
+  VEHICLE_TYPE_SUV = 2;
+  VEHICLE_TYPE_VAN = 3;
+}
+
+message FareOption {
+  VehicleType vehicle_type = 1;
+  int64 fare_minor_units = 2;
+  string currency_code = 3;
+}
+
+message FareQuote {
+  string id = 1;
+  repeated FareOption fares = 2;
+}
+
+message GetFareRequest {
+  string id = 1;
 }

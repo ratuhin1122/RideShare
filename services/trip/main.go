@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
@@ -39,15 +41,124 @@ type osrmResponse struct {
 
 type tripServer struct {
 	tripv1.UnimplementedTripServiceServer
-	osrmBaseURL string
-	httpClient  *http.Client
+	osrmBaseURL  string
+	httpClient   *http.Client
+	fareQuotesMu sync.RWMutex
+	fareQuotes   map[string]*tripv1.FareQuote
 }
 
 func newTripServer(osrmBaseURL string, httpClient *http.Client) *tripServer {
 	return &tripServer{
 		osrmBaseURL: strings.TrimRight(osrmBaseURL, "/"),
 		httpClient:  httpClient,
+		fareQuotes:  make(map[string]*tripv1.FareQuote),
 	}
+}
+
+type fareRates struct {
+	baseMinorUnits int64
+	perKilometer   int64
+	perMinute      int64
+}
+
+var vehicleFareRates = map[tripv1.VehicleType]fareRates{
+	tripv1.VehicleType_VEHICLE_TYPE_SEDAN: {
+		baseMinorUnits: 250,
+		perKilometer:   120,
+		perMinute:      25,
+	},
+	tripv1.VehicleType_VEHICLE_TYPE_SUV: {
+		baseMinorUnits: 400,
+		perKilometer:   150,
+		perMinute:      35,
+	},
+	tripv1.VehicleType_VEHICLE_TYPE_VAN: {
+		baseMinorUnits: 500,
+		perKilometer:   180,
+		perMinute:      40,
+	},
+}
+
+func calculateFare(vehicleType tripv1.VehicleType, distanceMeters int64, durationSeconds int64) (int64, bool) {
+	rates, ok := vehicleFareRates[vehicleType]
+	if !ok {
+		return 0, false
+	}
+
+	distanceKilometers := float64(distanceMeters) / 1000
+	durationMinutes := float64(durationSeconds) / 60
+	total := float64(rates.baseMinorUnits) +
+		distanceKilometers*float64(rates.perKilometer) +
+		durationMinutes*float64(rates.perMinute)
+	return int64(math.Round(total)), true
+}
+
+func newFareQuote(distanceMeters int64, durationSeconds int64) (*tripv1.FareQuote, error) {
+	vehicleTypes := []tripv1.VehicleType{
+		tripv1.VehicleType_VEHICLE_TYPE_SEDAN,
+		tripv1.VehicleType_VEHICLE_TYPE_SUV,
+		tripv1.VehicleType_VEHICLE_TYPE_VAN,
+	}
+
+	fareQuote := &tripv1.FareQuote{
+		Fares: make([]*tripv1.FareOption, 0, len(vehicleTypes)),
+	}
+	for _, vehicleType := range vehicleTypes {
+		fareMinorUnits, ok := calculateFare(vehicleType, distanceMeters, durationSeconds)
+		if !ok {
+			continue
+		}
+		fareQuote.Fares = append(fareQuote.Fares, &tripv1.FareOption{
+			VehicleType:    vehicleType,
+			FareMinorUnits: fareMinorUnits,
+			CurrencyCode:   "USD",
+		})
+	}
+
+	idBytes := make([]byte, 16)
+	if _, err := rand.Read(idBytes); err != nil {
+		return nil, fmt.Errorf("generate fare ID: %w", err)
+	}
+	fareQuote.Id = fmt.Sprintf("%x", idBytes)
+	return fareQuote, nil
+}
+
+func cloneFareQuote(quote *tripv1.FareQuote) *tripv1.FareQuote {
+	if quote == nil {
+		return nil
+	}
+	copy := &tripv1.FareQuote{
+		Id:    quote.Id,
+		Fares: make([]*tripv1.FareOption, 0, len(quote.Fares)),
+	}
+	for _, fare := range quote.Fares {
+		copy.Fares = append(copy.Fares, &tripv1.FareOption{
+			VehicleType:    fare.VehicleType,
+			FareMinorUnits: fare.FareMinorUnits,
+			CurrencyCode:   fare.CurrencyCode,
+		})
+	}
+	return copy
+}
+
+func (s *tripServer) storeFareQuote(quote *tripv1.FareQuote) {
+	s.fareQuotesMu.Lock()
+	defer s.fareQuotesMu.Unlock()
+	s.fareQuotes[quote.Id] = cloneFareQuote(quote)
+}
+
+func (s *tripServer) GetFare(ctx context.Context, req *tripv1.GetFareRequest) (*tripv1.FareQuote, error) {
+	if req == nil || strings.TrimSpace(req.Id) == "" {
+		return nil, status.Error(codes.InvalidArgument, "fare ID is required")
+	}
+
+	s.fareQuotesMu.RLock()
+	quote, ok := s.fareQuotes[req.Id]
+	s.fareQuotesMu.RUnlock()
+	if !ok {
+		return nil, status.Error(codes.NotFound, "fare not found")
+	}
+	return cloneFareQuote(quote), nil
 }
 
 func (s *tripServer) PreviewTrip(ctx context.Context, req *tripv1.PreviewTripRequest) (*tripv1.PreviewTripResponse, error) {
@@ -96,11 +207,31 @@ func (s *tripServer) PreviewTrip(ctx context.Context, req *tripv1.PreviewTripReq
 	}
 
 	route := osrm.Routes[0]
+	distanceMeters := int64(math.Round(route.Distance))
+	durationSeconds := int64(math.Round(route.Duration))
+
+	fareQuote, err := newFareQuote(distanceMeters, durationSeconds)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "create fare quote: %v", err)
+	}
+	s.storeFareQuote(fareQuote)
+
+	sedanFareMinorUnits := int64(0)
+	for _, fare := range fareQuote.Fares {
+		if fare.VehicleType == tripv1.VehicleType_VEHICLE_TYPE_SEDAN {
+			sedanFareMinorUnits = fare.FareMinorUnits
+			break
+		}
+	}
+
 	response := &tripv1.PreviewTripResponse{
-		DistanceMeters:  int64(math.Round(route.Distance)),
-		DurationSeconds: int64(math.Round(route.Duration)),
-		CurrencyCode:    "USD",
-		Route:           make([]*tripv1.GeoPoint, 0, len(route.Geometry.Coordinates)),
+		DistanceMeters:          distanceMeters,
+		DurationSeconds:         durationSeconds,
+		EstimatedFareMinorUnits: sedanFareMinorUnits,
+		CurrencyCode:            "USD",
+		Route:                   make([]*tripv1.GeoPoint, 0, len(route.Geometry.Coordinates)),
+		FareId:                  fareQuote.Id,
+		Fares:                   cloneFareQuote(fareQuote).Fares,
 	}
 
 	for _, coordinate := range route.Geometry.Coordinates {

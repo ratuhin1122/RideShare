@@ -50,9 +50,69 @@ func TestPreviewTrip(t *testing.T) {
 	if len(response.Route) != 2 {
 		t.Fatalf("route length = %d, want 2", len(response.Route))
 	}
+	if response.FareId == "" {
+		t.Fatal("fare ID is empty")
+	}
+	if len(response.Fares) != 3 {
+		t.Fatalf("fare count = %d, want 3", len(response.Fares))
+	}
+	if response.Fares[0].FareMinorUnits != 365 {
+		t.Fatalf("Sedan fare = %d, want 365", response.Fares[0].FareMinorUnits)
+	}
+	if response.Fares[1].FareMinorUnits != 548 {
+		t.Fatalf("SUV fare = %d, want 548", response.Fares[1].FareMinorUnits)
+	}
+	if response.Fares[2].FareMinorUnits != 676 {
+		t.Fatalf("Van fare = %d, want 676", response.Fares[2].FareMinorUnits)
+	}
+	if response.EstimatedFareMinorUnits != 365 {
+		t.Fatalf("estimated fare = %d, want 365", response.EstimatedFareMinorUnits)
+	}
+
+	storedFare, err := server.GetFare(context.Background(), &tripv1.GetFareRequest{Id: response.FareId})
+	if err != nil {
+		t.Fatalf("GetFare returned error: %v", err)
+	}
+	if storedFare.Id != response.FareId || len(storedFare.Fares) != 3 {
+		t.Fatalf("unexpected stored fare quote: %+v", storedFare)
+	}
+
 	if response.Route[0].Latitude != 24.8949 ||
 		response.Route[0].Longitude != 91.8687 {
 		t.Fatalf("unexpected first route point: %+v", response.Route[0])
+	}
+}
+
+func TestCalculateFareForVehicleTypes(t *testing.T) {
+	tests := []struct {
+		name        string
+		vehicleType tripv1.VehicleType
+		want        int64
+	}{
+		{name: "Sedan", vehicleType: tripv1.VehicleType_VEHICLE_TYPE_SEDAN, want: 365},
+		{name: "SUV", vehicleType: tripv1.VehicleType_VEHICLE_TYPE_SUV, want: 548},
+		{name: "Van", vehicleType: tripv1.VehicleType_VEHICLE_TYPE_VAN, want: 676},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fare, ok := calculateFare(test.vehicleType, 754, 60)
+			if !ok {
+				t.Fatalf("calculateFare did not support %v", test.vehicleType)
+			}
+			if fare != test.want {
+				t.Fatalf("fare = %d, want %d", fare, test.want)
+			}
+		})
+	}
+}
+
+func TestGetFareRejectsUnknownID(t *testing.T) {
+	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
+	_, err := server.GetFare(context.Background(), &tripv1.GetFareRequest{Id: "missing"})
+
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("status = %v, want NotFound", status.Code(err))
 	}
 }
 

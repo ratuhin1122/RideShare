@@ -21,6 +21,58 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type VehicleType int32
+
+const (
+	VehicleType_VEHICLE_TYPE_UNSPECIFIED VehicleType = 0
+	VehicleType_VEHICLE_TYPE_SEDAN       VehicleType = 1
+	VehicleType_VEHICLE_TYPE_SUV         VehicleType = 2
+	VehicleType_VEHICLE_TYPE_VAN         VehicleType = 3
+)
+
+// Enum value maps for VehicleType.
+var (
+	VehicleType_name = map[int32]string{
+		0: "VEHICLE_TYPE_UNSPECIFIED",
+		1: "VEHICLE_TYPE_SEDAN",
+		2: "VEHICLE_TYPE_SUV",
+		3: "VEHICLE_TYPE_VAN",
+	}
+	VehicleType_value = map[string]int32{
+		"VEHICLE_TYPE_UNSPECIFIED": 0,
+		"VEHICLE_TYPE_SEDAN":       1,
+		"VEHICLE_TYPE_SUV":         2,
+		"VEHICLE_TYPE_VAN":         3,
+	}
+)
+
+func (x VehicleType) Enum() *VehicleType {
+	p := new(VehicleType)
+	*p = x
+	return p
+}
+
+func (x VehicleType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (VehicleType) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_trip_v1_trip_proto_enumTypes[0].Descriptor()
+}
+
+func (VehicleType) Type() protoreflect.EnumType {
+	return &file_proto_trip_v1_trip_proto_enumTypes[0]
+}
+
+func (x VehicleType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use VehicleType.Descriptor instead.
+func (VehicleType) EnumDescriptor() ([]byte, []int) {
+	return file_proto_trip_v1_trip_proto_rawDescGZIP(), []int{0}
+}
+
 type GeoPoint struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Latitude      float64                `protobuf:"fixed64,1,opt,name=latitude,proto3" json:"latitude,omitempty"`
@@ -136,7 +188,11 @@ type PreviewTripResponse struct {
 	// ISO 4217 currency code for the estimated fare.
 	CurrencyCode string `protobuf:"bytes,4,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
 	// Ordered coordinates along the OSRM route.
-	Route         []*GeoPoint `protobuf:"bytes,5,rep,name=route,proto3" json:"route,omitempty"`
+	Route []*GeoPoint `protobuf:"bytes,5,rep,name=route,proto3" json:"route,omitempty"`
+	// ID of the in-memory fare quote.
+	FareId string `protobuf:"bytes,6,opt,name=fare_id,json=fareId,proto3" json:"fare_id,omitempty"`
+	// Fare options calculated for all supported vehicle types.
+	Fares         []*FareOption `protobuf:"bytes,7,rep,name=fares,proto3" json:"fares,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -206,6 +262,176 @@ func (x *PreviewTripResponse) GetRoute() []*GeoPoint {
 	return nil
 }
 
+func (x *PreviewTripResponse) GetFareId() string {
+	if x != nil {
+		return x.FareId
+	}
+	return ""
+}
+
+func (x *PreviewTripResponse) GetFares() []*FareOption {
+	if x != nil {
+		return x.Fares
+	}
+	return nil
+}
+
+type FareOption struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	VehicleType    VehicleType            `protobuf:"varint,1,opt,name=vehicle_type,json=vehicleType,proto3,enum=rideshare.trip.v1.VehicleType" json:"vehicle_type,omitempty"`
+	FareMinorUnits int64                  `protobuf:"varint,2,opt,name=fare_minor_units,json=fareMinorUnits,proto3" json:"fare_minor_units,omitempty"`
+	CurrencyCode   string                 `protobuf:"bytes,3,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *FareOption) Reset() {
+	*x = FareOption{}
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FareOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FareOption) ProtoMessage() {}
+
+func (x *FareOption) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FareOption.ProtoReflect.Descriptor instead.
+func (*FareOption) Descriptor() ([]byte, []int) {
+	return file_proto_trip_v1_trip_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *FareOption) GetVehicleType() VehicleType {
+	if x != nil {
+		return x.VehicleType
+	}
+	return VehicleType_VEHICLE_TYPE_UNSPECIFIED
+}
+
+func (x *FareOption) GetFareMinorUnits() int64 {
+	if x != nil {
+		return x.FareMinorUnits
+	}
+	return 0
+}
+
+func (x *FareOption) GetCurrencyCode() string {
+	if x != nil {
+		return x.CurrencyCode
+	}
+	return ""
+}
+
+type FareQuote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Fares         []*FareOption          `protobuf:"bytes,2,rep,name=fares,proto3" json:"fares,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FareQuote) Reset() {
+	*x = FareQuote{}
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FareQuote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FareQuote) ProtoMessage() {}
+
+func (x *FareQuote) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FareQuote.ProtoReflect.Descriptor instead.
+func (*FareQuote) Descriptor() ([]byte, []int) {
+	return file_proto_trip_v1_trip_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *FareQuote) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *FareQuote) GetFares() []*FareOption {
+	if x != nil {
+		return x.Fares
+	}
+	return nil
+}
+
+type GetFareRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFareRequest) Reset() {
+	*x = GetFareRequest{}
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFareRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFareRequest) ProtoMessage() {}
+
+func (x *GetFareRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFareRequest.ProtoReflect.Descriptor instead.
+func (*GetFareRequest) Descriptor() ([]byte, []int) {
+	return file_proto_trip_v1_trip_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetFareRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 var File_proto_trip_v1_trip_proto protoreflect.FileDescriptor
 
 const file_proto_trip_v1_trip_proto_rawDesc = "" +
@@ -216,15 +442,33 @@ const file_proto_trip_v1_trip_proto_rawDesc = "" +
 	"\tlongitude\x18\x02 \x01(\x01R\tlongitude\"\x88\x01\n" +
 	"\x12PreviewTripRequest\x123\n" +
 	"\x06pickup\x18\x01 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\x06pickup\x12=\n" +
-	"\vdestination\x18\x02 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\vdestination\"\xfe\x01\n" +
+	"\vdestination\x18\x02 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\vdestination\"\xcc\x02\n" +
 	"\x13PreviewTripResponse\x12'\n" +
 	"\x0fdistance_meters\x18\x01 \x01(\x03R\x0edistanceMeters\x12)\n" +
 	"\x10duration_seconds\x18\x02 \x01(\x03R\x0fdurationSeconds\x12;\n" +
 	"\x1aestimated_fare_minor_units\x18\x03 \x01(\x03R\x17estimatedFareMinorUnits\x12#\n" +
 	"\rcurrency_code\x18\x04 \x01(\tR\fcurrencyCode\x121\n" +
-	"\x05route\x18\x05 \x03(\v2\x1b.rideshare.trip.v1.GeoPointR\x05route2k\n" +
+	"\x05route\x18\x05 \x03(\v2\x1b.rideshare.trip.v1.GeoPointR\x05route\x12\x17\n" +
+	"\afare_id\x18\x06 \x01(\tR\x06fareId\x123\n" +
+	"\x05fares\x18\a \x03(\v2\x1d.rideshare.trip.v1.FareOptionR\x05fares\"\x9e\x01\n" +
+	"\n" +
+	"FareOption\x12A\n" +
+	"\fvehicle_type\x18\x01 \x01(\x0e2\x1e.rideshare.trip.v1.VehicleTypeR\vvehicleType\x12(\n" +
+	"\x10fare_minor_units\x18\x02 \x01(\x03R\x0efareMinorUnits\x12#\n" +
+	"\rcurrency_code\x18\x03 \x01(\tR\fcurrencyCode\"P\n" +
+	"\tFareQuote\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
+	"\x05fares\x18\x02 \x03(\v2\x1d.rideshare.trip.v1.FareOptionR\x05fares\" \n" +
+	"\x0eGetFareRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id*o\n" +
+	"\vVehicleType\x12\x1c\n" +
+	"\x18VEHICLE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12VEHICLE_TYPE_SEDAN\x10\x01\x12\x14\n" +
+	"\x10VEHICLE_TYPE_SUV\x10\x02\x12\x14\n" +
+	"\x10VEHICLE_TYPE_VAN\x10\x032\xb7\x01\n" +
 	"\vTripService\x12\\\n" +
-	"\vPreviewTrip\x12%.rideshare.trip.v1.PreviewTripRequest\x1a&.rideshare.trip.v1.PreviewTripResponseBBZ@github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;tripv1b\x06proto3"
+	"\vPreviewTrip\x12%.rideshare.trip.v1.PreviewTripRequest\x1a&.rideshare.trip.v1.PreviewTripResponse\x12J\n" +
+	"\aGetFare\x12!.rideshare.trip.v1.GetFareRequest\x1a\x1c.rideshare.trip.v1.FareQuoteBBZ@github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;tripv1b\x06proto3"
 
 var (
 	file_proto_trip_v1_trip_proto_rawDescOnce sync.Once
@@ -238,23 +482,33 @@ func file_proto_trip_v1_trip_proto_rawDescGZIP() []byte {
 	return file_proto_trip_v1_trip_proto_rawDescData
 }
 
-var file_proto_trip_v1_trip_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_proto_trip_v1_trip_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_proto_trip_v1_trip_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_proto_trip_v1_trip_proto_goTypes = []any{
-	(*GeoPoint)(nil),            // 0: rideshare.trip.v1.GeoPoint
-	(*PreviewTripRequest)(nil),  // 1: rideshare.trip.v1.PreviewTripRequest
-	(*PreviewTripResponse)(nil), // 2: rideshare.trip.v1.PreviewTripResponse
+	(VehicleType)(0),            // 0: rideshare.trip.v1.VehicleType
+	(*GeoPoint)(nil),            // 1: rideshare.trip.v1.GeoPoint
+	(*PreviewTripRequest)(nil),  // 2: rideshare.trip.v1.PreviewTripRequest
+	(*PreviewTripResponse)(nil), // 3: rideshare.trip.v1.PreviewTripResponse
+	(*FareOption)(nil),          // 4: rideshare.trip.v1.FareOption
+	(*FareQuote)(nil),           // 5: rideshare.trip.v1.FareQuote
+	(*GetFareRequest)(nil),      // 6: rideshare.trip.v1.GetFareRequest
 }
 var file_proto_trip_v1_trip_proto_depIdxs = []int32{
-	0, // 0: rideshare.trip.v1.PreviewTripRequest.pickup:type_name -> rideshare.trip.v1.GeoPoint
-	0, // 1: rideshare.trip.v1.PreviewTripRequest.destination:type_name -> rideshare.trip.v1.GeoPoint
-	0, // 2: rideshare.trip.v1.PreviewTripResponse.route:type_name -> rideshare.trip.v1.GeoPoint
-	1, // 3: rideshare.trip.v1.TripService.PreviewTrip:input_type -> rideshare.trip.v1.PreviewTripRequest
-	2, // 4: rideshare.trip.v1.TripService.PreviewTrip:output_type -> rideshare.trip.v1.PreviewTripResponse
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	1, // 0: rideshare.trip.v1.PreviewTripRequest.pickup:type_name -> rideshare.trip.v1.GeoPoint
+	1, // 1: rideshare.trip.v1.PreviewTripRequest.destination:type_name -> rideshare.trip.v1.GeoPoint
+	1, // 2: rideshare.trip.v1.PreviewTripResponse.route:type_name -> rideshare.trip.v1.GeoPoint
+	4, // 3: rideshare.trip.v1.PreviewTripResponse.fares:type_name -> rideshare.trip.v1.FareOption
+	0, // 4: rideshare.trip.v1.FareOption.vehicle_type:type_name -> rideshare.trip.v1.VehicleType
+	4, // 5: rideshare.trip.v1.FareQuote.fares:type_name -> rideshare.trip.v1.FareOption
+	2, // 6: rideshare.trip.v1.TripService.PreviewTrip:input_type -> rideshare.trip.v1.PreviewTripRequest
+	6, // 7: rideshare.trip.v1.TripService.GetFare:input_type -> rideshare.trip.v1.GetFareRequest
+	3, // 8: rideshare.trip.v1.TripService.PreviewTrip:output_type -> rideshare.trip.v1.PreviewTripResponse
+	5, // 9: rideshare.trip.v1.TripService.GetFare:output_type -> rideshare.trip.v1.FareQuote
+	8, // [8:10] is the sub-list for method output_type
+	6, // [6:8] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_proto_trip_v1_trip_proto_init() }
@@ -267,13 +521,14 @@ func file_proto_trip_v1_trip_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_trip_v1_trip_proto_rawDesc), len(file_proto_trip_v1_trip_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   3,
+			NumEnums:      1,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_proto_trip_v1_trip_proto_goTypes,
 		DependencyIndexes: file_proto_trip_v1_trip_proto_depIdxs,
+		EnumInfos:         file_proto_trip_v1_trip_proto_enumTypes,
 		MessageInfos:      file_proto_trip_v1_trip_proto_msgTypes,
 	}.Build()
 	File_proto_trip_v1_trip_proto = out.File

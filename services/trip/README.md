@@ -26,3 +26,16 @@ protoc -I . `
   ```powershell
   go run .
   ```
+
+  ## Fare previews
+
+  `PreviewTrip` creates an in-memory `FareQuote` for the OSRM route and returns
+  its ID plus Sedan, SUV, and Van options. Fares are calculated in USD minor units
+  (cents) using a base price, a per-kilometer rate, and a per-minute rate:
+
+  - Sedan: 250 cents base, 120 cents/km, 25 cents/minute
+  - SUV: 400 cents base, 150 cents/km, 35 cents/minute
+  - Van: 500 cents base, 180 cents/km, 40 cents/minute
+
+  Use `GetFare` with the returned ID to retrieve the same quote while the process
+  is running.
