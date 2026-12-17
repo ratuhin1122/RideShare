@@ -432,6 +432,206 @@ func (x *GetFareRequest) GetId() string {
 	return ""
 }
 
+type CreateTripRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RiderId       string                 `protobuf:"bytes,1,opt,name=rider_id,json=riderId,proto3" json:"rider_id,omitempty"`
+	FareId        string                 `protobuf:"bytes,2,opt,name=fare_id,json=fareId,proto3" json:"fare_id,omitempty"`
+	VehicleType   VehicleType            `protobuf:"varint,3,opt,name=vehicle_type,json=vehicleType,proto3,enum=rideshare.trip.v1.VehicleType" json:"vehicle_type,omitempty"`
+	Pickup        *GeoPoint              `protobuf:"bytes,4,opt,name=pickup,proto3" json:"pickup,omitempty"`
+	Destination   *GeoPoint              `protobuf:"bytes,5,opt,name=destination,proto3" json:"destination,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateTripRequest) Reset() {
+	*x = CreateTripRequest{}
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateTripRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateTripRequest) ProtoMessage() {}
+
+func (x *CreateTripRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateTripRequest.ProtoReflect.Descriptor instead.
+func (*CreateTripRequest) Descriptor() ([]byte, []int) {
+	return file_proto_trip_v1_trip_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *CreateTripRequest) GetRiderId() string {
+	if x != nil {
+		return x.RiderId
+	}
+	return ""
+}
+
+func (x *CreateTripRequest) GetFareId() string {
+	if x != nil {
+		return x.FareId
+	}
+	return ""
+}
+
+func (x *CreateTripRequest) GetVehicleType() VehicleType {
+	if x != nil {
+		return x.VehicleType
+	}
+	return VehicleType_VEHICLE_TYPE_UNSPECIFIED
+}
+
+func (x *CreateTripRequest) GetPickup() *GeoPoint {
+	if x != nil {
+		return x.Pickup
+	}
+	return nil
+}
+
+func (x *CreateTripRequest) GetDestination() *GeoPoint {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+type Trip struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RiderId         string                 `protobuf:"bytes,2,opt,name=rider_id,json=riderId,proto3" json:"rider_id,omitempty"`
+	FareId          string                 `protobuf:"bytes,3,opt,name=fare_id,json=fareId,proto3" json:"fare_id,omitempty"`
+	VehicleType     VehicleType            `protobuf:"varint,4,opt,name=vehicle_type,json=vehicleType,proto3,enum=rideshare.trip.v1.VehicleType" json:"vehicle_type,omitempty"`
+	Pickup          *GeoPoint              `protobuf:"bytes,5,opt,name=pickup,proto3" json:"pickup,omitempty"`
+	Destination     *GeoPoint              `protobuf:"bytes,6,opt,name=destination,proto3" json:"destination,omitempty"`
+	FareMinorUnits  int64                  `protobuf:"varint,7,opt,name=fare_minor_units,json=fareMinorUnits,proto3" json:"fare_minor_units,omitempty"`
+	CurrencyCode    string                 `protobuf:"bytes,8,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	DistanceMeters  int64                  `protobuf:"varint,9,opt,name=distance_meters,json=distanceMeters,proto3" json:"distance_meters,omitempty"`
+	DurationSeconds int64                  `protobuf:"varint,10,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
+	Status          string                 `protobuf:"bytes,11,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *Trip) Reset() {
+	*x = Trip{}
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Trip) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Trip) ProtoMessage() {}
+
+func (x *Trip) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_trip_v1_trip_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Trip.ProtoReflect.Descriptor instead.
+func (*Trip) Descriptor() ([]byte, []int) {
+	return file_proto_trip_v1_trip_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Trip) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Trip) GetRiderId() string {
+	if x != nil {
+		return x.RiderId
+	}
+	return ""
+}
+
+func (x *Trip) GetFareId() string {
+	if x != nil {
+		return x.FareId
+	}
+	return ""
+}
+
+func (x *Trip) GetVehicleType() VehicleType {
+	if x != nil {
+		return x.VehicleType
+	}
+	return VehicleType_VEHICLE_TYPE_UNSPECIFIED
+}
+
+func (x *Trip) GetPickup() *GeoPoint {
+	if x != nil {
+		return x.Pickup
+	}
+	return nil
+}
+
+func (x *Trip) GetDestination() *GeoPoint {
+	if x != nil {
+		return x.Destination
+	}
+	return nil
+}
+
+func (x *Trip) GetFareMinorUnits() int64 {
+	if x != nil {
+		return x.FareMinorUnits
+	}
+	return 0
+}
+
+func (x *Trip) GetCurrencyCode() string {
+	if x != nil {
+		return x.CurrencyCode
+	}
+	return ""
+}
+
+func (x *Trip) GetDistanceMeters() int64 {
+	if x != nil {
+		return x.DistanceMeters
+	}
+	return 0
+}
+
+func (x *Trip) GetDurationSeconds() int64 {
+	if x != nil {
+		return x.DurationSeconds
+	}
+	return 0
+}
+
+func (x *Trip) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
 var File_proto_trip_v1_trip_proto protoreflect.FileDescriptor
 
 const file_proto_trip_v1_trip_proto_rawDesc = "" +
@@ -460,15 +660,36 @@ const file_proto_trip_v1_trip_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\x05fares\x18\x02 \x03(\v2\x1d.rideshare.trip.v1.FareOptionR\x05fares\" \n" +
 	"\x0eGetFareRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id*o\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xfe\x01\n" +
+	"\x11CreateTripRequest\x12\x19\n" +
+	"\brider_id\x18\x01 \x01(\tR\ariderId\x12\x17\n" +
+	"\afare_id\x18\x02 \x01(\tR\x06fareId\x12A\n" +
+	"\fvehicle_type\x18\x03 \x01(\x0e2\x1e.rideshare.trip.v1.VehicleTypeR\vvehicleType\x123\n" +
+	"\x06pickup\x18\x04 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\x06pickup\x12=\n" +
+	"\vdestination\x18\x05 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\vdestination\"\xbc\x03\n" +
+	"\x04Trip\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
+	"\brider_id\x18\x02 \x01(\tR\ariderId\x12\x17\n" +
+	"\afare_id\x18\x03 \x01(\tR\x06fareId\x12A\n" +
+	"\fvehicle_type\x18\x04 \x01(\x0e2\x1e.rideshare.trip.v1.VehicleTypeR\vvehicleType\x123\n" +
+	"\x06pickup\x18\x05 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\x06pickup\x12=\n" +
+	"\vdestination\x18\x06 \x01(\v2\x1b.rideshare.trip.v1.GeoPointR\vdestination\x12(\n" +
+	"\x10fare_minor_units\x18\a \x01(\x03R\x0efareMinorUnits\x12#\n" +
+	"\rcurrency_code\x18\b \x01(\tR\fcurrencyCode\x12'\n" +
+	"\x0fdistance_meters\x18\t \x01(\x03R\x0edistanceMeters\x12)\n" +
+	"\x10duration_seconds\x18\n" +
+	" \x01(\x03R\x0fdurationSeconds\x12\x16\n" +
+	"\x06status\x18\v \x01(\tR\x06status*o\n" +
 	"\vVehicleType\x12\x1c\n" +
 	"\x18VEHICLE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12VEHICLE_TYPE_SEDAN\x10\x01\x12\x14\n" +
 	"\x10VEHICLE_TYPE_SUV\x10\x02\x12\x14\n" +
-	"\x10VEHICLE_TYPE_VAN\x10\x032\xb7\x01\n" +
+	"\x10VEHICLE_TYPE_VAN\x10\x032\x84\x02\n" +
 	"\vTripService\x12\\\n" +
 	"\vPreviewTrip\x12%.rideshare.trip.v1.PreviewTripRequest\x1a&.rideshare.trip.v1.PreviewTripResponse\x12J\n" +
-	"\aGetFare\x12!.rideshare.trip.v1.GetFareRequest\x1a\x1c.rideshare.trip.v1.FareQuoteBBZ@github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;tripv1b\x06proto3"
+	"\aGetFare\x12!.rideshare.trip.v1.GetFareRequest\x1a\x1c.rideshare.trip.v1.FareQuote\x12K\n" +
+	"\n" +
+	"CreateTrip\x12$.rideshare.trip.v1.CreateTripRequest\x1a\x17.rideshare.trip.v1.TripBBZ@github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;tripv1b\x06proto3"
 
 var (
 	file_proto_trip_v1_trip_proto_rawDescOnce sync.Once
@@ -483,7 +704,7 @@ func file_proto_trip_v1_trip_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_trip_v1_trip_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_trip_v1_trip_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_proto_trip_v1_trip_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_proto_trip_v1_trip_proto_goTypes = []any{
 	(VehicleType)(0),            // 0: rideshare.trip.v1.VehicleType
 	(*GeoPoint)(nil),            // 1: rideshare.trip.v1.GeoPoint
@@ -492,23 +713,33 @@ var file_proto_trip_v1_trip_proto_goTypes = []any{
 	(*FareOption)(nil),          // 4: rideshare.trip.v1.FareOption
 	(*FareQuote)(nil),           // 5: rideshare.trip.v1.FareQuote
 	(*GetFareRequest)(nil),      // 6: rideshare.trip.v1.GetFareRequest
+	(*CreateTripRequest)(nil),   // 7: rideshare.trip.v1.CreateTripRequest
+	(*Trip)(nil),                // 8: rideshare.trip.v1.Trip
 }
 var file_proto_trip_v1_trip_proto_depIdxs = []int32{
-	1, // 0: rideshare.trip.v1.PreviewTripRequest.pickup:type_name -> rideshare.trip.v1.GeoPoint
-	1, // 1: rideshare.trip.v1.PreviewTripRequest.destination:type_name -> rideshare.trip.v1.GeoPoint
-	1, // 2: rideshare.trip.v1.PreviewTripResponse.route:type_name -> rideshare.trip.v1.GeoPoint
-	4, // 3: rideshare.trip.v1.PreviewTripResponse.fares:type_name -> rideshare.trip.v1.FareOption
-	0, // 4: rideshare.trip.v1.FareOption.vehicle_type:type_name -> rideshare.trip.v1.VehicleType
-	4, // 5: rideshare.trip.v1.FareQuote.fares:type_name -> rideshare.trip.v1.FareOption
-	2, // 6: rideshare.trip.v1.TripService.PreviewTrip:input_type -> rideshare.trip.v1.PreviewTripRequest
-	6, // 7: rideshare.trip.v1.TripService.GetFare:input_type -> rideshare.trip.v1.GetFareRequest
-	3, // 8: rideshare.trip.v1.TripService.PreviewTrip:output_type -> rideshare.trip.v1.PreviewTripResponse
-	5, // 9: rideshare.trip.v1.TripService.GetFare:output_type -> rideshare.trip.v1.FareQuote
-	8, // [8:10] is the sub-list for method output_type
-	6, // [6:8] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	1,  // 0: rideshare.trip.v1.PreviewTripRequest.pickup:type_name -> rideshare.trip.v1.GeoPoint
+	1,  // 1: rideshare.trip.v1.PreviewTripRequest.destination:type_name -> rideshare.trip.v1.GeoPoint
+	1,  // 2: rideshare.trip.v1.PreviewTripResponse.route:type_name -> rideshare.trip.v1.GeoPoint
+	4,  // 3: rideshare.trip.v1.PreviewTripResponse.fares:type_name -> rideshare.trip.v1.FareOption
+	0,  // 4: rideshare.trip.v1.FareOption.vehicle_type:type_name -> rideshare.trip.v1.VehicleType
+	4,  // 5: rideshare.trip.v1.FareQuote.fares:type_name -> rideshare.trip.v1.FareOption
+	0,  // 6: rideshare.trip.v1.CreateTripRequest.vehicle_type:type_name -> rideshare.trip.v1.VehicleType
+	1,  // 7: rideshare.trip.v1.CreateTripRequest.pickup:type_name -> rideshare.trip.v1.GeoPoint
+	1,  // 8: rideshare.trip.v1.CreateTripRequest.destination:type_name -> rideshare.trip.v1.GeoPoint
+	0,  // 9: rideshare.trip.v1.Trip.vehicle_type:type_name -> rideshare.trip.v1.VehicleType
+	1,  // 10: rideshare.trip.v1.Trip.pickup:type_name -> rideshare.trip.v1.GeoPoint
+	1,  // 11: rideshare.trip.v1.Trip.destination:type_name -> rideshare.trip.v1.GeoPoint
+	2,  // 12: rideshare.trip.v1.TripService.PreviewTrip:input_type -> rideshare.trip.v1.PreviewTripRequest
+	6,  // 13: rideshare.trip.v1.TripService.GetFare:input_type -> rideshare.trip.v1.GetFareRequest
+	7,  // 14: rideshare.trip.v1.TripService.CreateTrip:input_type -> rideshare.trip.v1.CreateTripRequest
+	3,  // 15: rideshare.trip.v1.TripService.PreviewTrip:output_type -> rideshare.trip.v1.PreviewTripResponse
+	5,  // 16: rideshare.trip.v1.TripService.GetFare:output_type -> rideshare.trip.v1.FareQuote
+	8,  // 17: rideshare.trip.v1.TripService.CreateTrip:output_type -> rideshare.trip.v1.Trip
+	15, // [15:18] is the sub-list for method output_type
+	12, // [12:15] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_proto_trip_v1_trip_proto_init() }
@@ -522,7 +753,7 @@ func file_proto_trip_v1_trip_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_trip_v1_trip_proto_rawDesc), len(file_proto_trip_v1_trip_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

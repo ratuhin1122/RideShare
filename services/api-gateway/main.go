@@ -55,8 +55,29 @@ type previewTripResponse struct {
 	Fares                   []fareOption `json:"fares"`
 }
 
+type createTripRequest struct {
+	RiderID     string         `json:"riderId"`
+	FareID      string         `json:"fareId"`
+	VehicleType string         `json:"vehicleType"`
+	Pickup      *inputGeoPoint `json:"pickup"`
+	Destination *inputGeoPoint `json:"destination"`
+}
+
+type createdTripResponse struct {
+	ID             string   `json:"id"`
+	RiderID        string   `json:"riderId"`
+	FareID         string   `json:"fareId"`
+	VehicleType    string   `json:"vehicleType"`
+	Pickup         geoPoint `json:"pickup"`
+	Destination    geoPoint `json:"destination"`
+	FareMinorUnits int64    `json:"fareMinorUnits"`
+	CurrencyCode   string   `json:"currencyCode"`
+	Status         string   `json:"status"`
+}
+
 type tripPreviewClient interface {
 	PreviewTrip(context.Context, *tripv1.PreviewTripRequest, ...grpc.CallOption) (*tripv1.PreviewTripResponse, error)
+	CreateTrip(context.Context, *tripv1.CreateTripRequest, ...grpc.CallOption) (*tripv1.Trip, error)
 }
 
 func main() {
@@ -203,6 +224,80 @@ func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient,
 		}
 	})
 
+	mux.HandleFunc("/trip/create", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST, OPTIONS")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if tripClient == nil {
+			http.Error(w, "trip service is not configured", http.StatusServiceUnavailable)
+			return
+		}
+
+		defer r.Body.Close()
+		var request createTripRequest
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil {
+			http.Error(w, "invalid JSON request", http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(request.RiderID) == "" ||
+			strings.TrimSpace(request.FareID) == "" ||
+			request.Pickup == nil ||
+			request.Destination == nil {
+			http.Error(w, "riderId, fareId, pickup and destination are required", http.StatusBadRequest)
+			return
+		}
+		if !validHTTPCoordinate(request.Pickup) || !validHTTPCoordinate(request.Destination) {
+			http.Error(w, "pickup and destination must contain valid coordinates", http.StatusBadRequest)
+			return
+		}
+
+		vehicleType, err := parseVehicleType(request.VehicleType)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		grpcResponse, err := tripClient.CreateTrip(r.Context(), &tripv1.CreateTripRequest{
+			RiderId:     request.RiderID,
+			FareId:      request.FareID,
+			VehicleType: vehicleType,
+			Pickup: &tripv1.GeoPoint{
+				Latitude:  *request.Pickup.Latitude,
+				Longitude: *request.Pickup.Longitude,
+			},
+			Destination: &tripv1.GeoPoint{
+				Latitude:  *request.Destination.Latitude,
+				Longitude: *request.Destination.Longitude,
+			},
+		})
+		if err != nil {
+			log.Printf("create trip: %v", err)
+			http.Error(w, "trip creation failed", http.StatusBadGateway)
+			return
+		}
+
+		response := createdTripResponse{
+			ID:             grpcResponse.Id,
+			RiderID:        grpcResponse.RiderId,
+			FareID:         grpcResponse.FareId,
+			VehicleType:    fmtVehicleType(grpcResponse.VehicleType),
+			Pickup:         geoPoint{Latitude: grpcResponse.Pickup.Latitude, Longitude: grpcResponse.Pickup.Longitude},
+			Destination:    geoPoint{Latitude: grpcResponse.Destination.Latitude, Longitude: grpcResponse.Destination.Longitude},
+			FareMinorUnits: grpcResponse.FareMinorUnits,
+			CurrencyCode:   grpcResponse.CurrencyCode,
+			Status:         grpcResponse.Status,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			log.Printf("write created trip response: %v", err)
+		}
+	})
+
 	websocketHub := newWebsocketHub(frontendOrigin, driverClient)
 	mux.HandleFunc("/ws/rider", websocketHub.handleRider)
 	mux.HandleFunc("/ws/driver", websocketHub.handleDriver)
@@ -220,6 +315,20 @@ func fmtVehicleType(vehicleType tripv1.VehicleType) string {
 		return "VAN"
 	default:
 		return "UNSPECIFIED"
+	}
+}
+
+func parseVehicleType(vehicleType string) (tripv1.VehicleType, error) {
+	switch strings.ToUpper(strings.TrimSpace(vehicleType)) {
+	case "SEDAN":
+		return tripv1.VehicleType_VEHICLE_TYPE_SEDAN, nil
+	case "SUV":
+		return tripv1.VehicleType_VEHICLE_TYPE_SUV, nil
+	case "VAN":
+		return tripv1.VehicleType_VEHICLE_TYPE_VAN, nil
+	default:
+		return tripv1.VehicleType_VEHICLE_TYPE_UNSPECIFIED,
+			errors.New("vehicleType must be SEDAN, SUV, or VAN")
 	}
 }
 

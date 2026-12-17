@@ -16,9 +16,11 @@ import (
 )
 
 type fakeTripPreviewClient struct {
-	response *tripv1.PreviewTripResponse
-	request  *tripv1.PreviewTripRequest
-	err      error
+	response      *tripv1.PreviewTripResponse
+	request       *tripv1.PreviewTripRequest
+	err           error
+	created       *tripv1.Trip
+	createRequest *tripv1.CreateTripRequest
 }
 
 type fakeDriverClient struct {
@@ -66,6 +68,28 @@ func (c *fakeTripPreviewClient) PreviewTrip(
 ) (*tripv1.PreviewTripResponse, error) {
 	c.request = request
 	return c.response, c.err
+}
+
+func (c *fakeTripPreviewClient) CreateTrip(
+	ctx context.Context,
+	request *tripv1.CreateTripRequest,
+	options ...grpc.CallOption,
+) (*tripv1.Trip, error) {
+	c.createRequest = request
+	if c.created != nil {
+		return c.created, c.err
+	}
+	return &tripv1.Trip{
+		Id:             "trip-123",
+		RiderId:        request.RiderId,
+		FareId:         request.FareId,
+		VehicleType:    request.VehicleType,
+		Pickup:         request.Pickup,
+		Destination:    request.Destination,
+		FareMinorUnits: 365,
+		CurrencyCode:   "USD",
+		Status:         "CREATED",
+	}, c.err
 }
 
 func TestHealth(t *testing.T) {
@@ -200,6 +224,35 @@ func TestTripPreviewRequiresCoordinates(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want BadRequest", response.Code)
+	}
+}
+
+func TestCreateTrip(t *testing.T) {
+	fakeClient := &fakeTripPreviewClient{}
+	handler := newHandlerWithTrip(defaultFrontendOrigin, fakeClient)
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/trip/create",
+		strings.NewReader(`{"riderId":"rider-1","fareId":"fare-123","vehicleType":"SEDAN","pickup":{"latitude":24.8949,"longitude":91.8687},"destination":{"latitude":24.9,"longitude":91.87}}`),
+	)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusCreated, response.Body.String())
+	}
+	if fakeClient.createRequest == nil || fakeClient.createRequest.VehicleType != tripv1.VehicleType_VEHICLE_TYPE_SEDAN {
+		t.Fatalf("unexpected create gRPC request: %+v", fakeClient.createRequest)
+	}
+
+	var body createdTripResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body.ID != "trip-123" || body.Status != "CREATED" {
+		t.Fatalf("unexpected created trip: %+v", body)
 	}
 }
 

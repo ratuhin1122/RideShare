@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
+	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -45,6 +46,9 @@ type tripServer struct {
 	httpClient   *http.Client
 	fareQuotesMu sync.RWMutex
 	fareQuotes   map[string]*tripv1.FareQuote
+	tripsMu      sync.RWMutex
+	trips        map[string]*tripv1.Trip
+	rabbitClient *rabbitmq.Client
 }
 
 func newTripServer(osrmBaseURL string, httpClient *http.Client) *tripServer {
@@ -52,6 +56,7 @@ func newTripServer(osrmBaseURL string, httpClient *http.Client) *tripServer {
 		osrmBaseURL: strings.TrimRight(osrmBaseURL, "/"),
 		httpClient:  httpClient,
 		fareQuotes:  make(map[string]*tripv1.FareQuote),
+		trips:       make(map[string]*tripv1.Trip),
 	}
 }
 
@@ -159,6 +164,125 @@ func (s *tripServer) GetFare(ctx context.Context, req *tripv1.GetFareRequest) (*
 		return nil, status.Error(codes.NotFound, "fare not found")
 	}
 	return cloneFareQuote(quote), nil
+}
+
+func cloneTrip(trip *tripv1.Trip) *tripv1.Trip {
+	if trip == nil {
+		return nil
+	}
+	copy := &tripv1.Trip{
+		Id:              trip.Id,
+		RiderId:         trip.RiderId,
+		FareId:          trip.FareId,
+		VehicleType:     trip.VehicleType,
+		FareMinorUnits:  trip.FareMinorUnits,
+		CurrencyCode:    trip.CurrencyCode,
+		DistanceMeters:  trip.DistanceMeters,
+		DurationSeconds: trip.DurationSeconds,
+		Status:          trip.Status,
+	}
+	if trip.Pickup != nil {
+		copy.Pickup = &tripv1.GeoPoint{
+			Latitude:  trip.Pickup.Latitude,
+			Longitude: trip.Pickup.Longitude,
+		}
+	}
+	if trip.Destination != nil {
+		copy.Destination = &tripv1.GeoPoint{
+			Latitude:  trip.Destination.Latitude,
+			Longitude: trip.Destination.Longitude,
+		}
+	}
+	return copy
+}
+
+func parseVehicleType(vehicleType tripv1.VehicleType) (fareRates, bool) {
+	rates, ok := vehicleFareRates[vehicleType]
+	return rates, ok
+}
+
+func (s *tripServer) CreateTrip(ctx context.Context, req *tripv1.CreateTripRequest) (*tripv1.Trip, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "create trip request is required")
+	}
+	if strings.TrimSpace(req.RiderId) == "" {
+		return nil, status.Error(codes.InvalidArgument, "rider ID is required")
+	}
+	if req.Pickup == nil || req.Destination == nil {
+		return nil, status.Error(codes.InvalidArgument, "pickup and destination are required")
+	}
+	if !validCoordinate(req.Pickup.Latitude, req.Pickup.Longitude) ||
+		!validCoordinate(req.Destination.Latitude, req.Destination.Longitude) {
+		return nil, status.Error(codes.InvalidArgument, "pickup and destination must contain valid coordinates")
+	}
+	if _, ok := parseVehicleType(req.VehicleType); !ok {
+		return nil, status.Error(codes.InvalidArgument, "a supported vehicle type is required")
+	}
+
+	s.fareQuotesMu.RLock()
+	fareQuote, fareFound := s.fareQuotes[strings.TrimSpace(req.FareId)]
+	s.fareQuotesMu.RUnlock()
+	if strings.TrimSpace(req.FareId) == "" || !fareFound {
+		return nil, status.Error(codes.NotFound, "fare quote not found")
+	}
+
+	fareMinorUnits := int64(0)
+	for _, fare := range fareQuote.Fares {
+		if fare.VehicleType == req.VehicleType {
+			fareMinorUnits = fare.FareMinorUnits
+			break
+		}
+	}
+	if fareMinorUnits == 0 {
+		return nil, status.Error(codes.InvalidArgument, "selected vehicle fare is unavailable")
+	}
+
+	idBytes := make([]byte, 16)
+	if _, err := rand.Read(idBytes); err != nil {
+		return nil, status.Errorf(codes.Internal, "generate trip ID: %v", err)
+	}
+
+	trip := &tripv1.Trip{
+		Id:             fmt.Sprintf("%x", idBytes),
+		RiderId:        strings.TrimSpace(req.RiderId),
+		FareId:         strings.TrimSpace(req.FareId),
+		VehicleType:    req.VehicleType,
+		Pickup:         &tripv1.GeoPoint{Latitude: req.Pickup.Latitude, Longitude: req.Pickup.Longitude},
+		Destination:    &tripv1.GeoPoint{Latitude: req.Destination.Latitude, Longitude: req.Destination.Longitude},
+		FareMinorUnits: fareMinorUnits,
+		CurrencyCode:   "USD",
+		Status:         "CREATED",
+	}
+
+	s.tripsMu.Lock()
+	s.trips[trip.Id] = cloneTrip(trip)
+	s.tripsMu.Unlock()
+
+	if s.rabbitClient != nil {
+		event := map[string]any{
+			"event": "trip.created",
+			"trip": map[string]any{
+				"id":             trip.Id,
+				"riderId":        trip.RiderId,
+				"fareId":         trip.FareId,
+				"vehicleType":    fmtVehicleType(trip.VehicleType),
+				"fareMinorUnits": trip.FareMinorUnits,
+				"currencyCode":   trip.CurrencyCode,
+				"status":         trip.Status,
+				"pickup":         map[string]float64{"latitude": trip.Pickup.Latitude, "longitude": trip.Pickup.Longitude},
+				"destination":    map[string]float64{"latitude": trip.Destination.Latitude, "longitude": trip.Destination.Longitude},
+			},
+		}
+		body, err := json.Marshal(event)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "serialize trip created event: %v", err)
+		}
+		if err := s.rabbitClient.Publish(ctx, "trip.created", body); err != nil {
+			return nil, status.Errorf(codes.Unavailable, "publish trip.created: %v", err)
+		}
+	}
+
+	return cloneTrip(trip), nil
 }
 
 func (s *tripServer) PreviewTrip(ctx context.Context, req *tripv1.PreviewTripRequest) (*tripv1.PreviewTripResponse, error) {
@@ -286,6 +410,19 @@ func formatCoordinate(point *tripv1.GeoPoint) string {
 		strconv.FormatFloat(point.Latitude, 'f', 6, 64)
 }
 
+func fmtVehicleType(vehicleType tripv1.VehicleType) string {
+	switch vehicleType {
+	case tripv1.VehicleType_VEHICLE_TYPE_SEDAN:
+		return "SEDAN"
+	case tripv1.VehicleType_VEHICLE_TYPE_SUV:
+		return "SUV"
+	case tripv1.VehicleType_VEHICLE_TYPE_VAN:
+		return "VAN"
+	default:
+		return "UNSPECIFIED"
+	}
+}
+
 func main() {
 	listenAddress := strings.TrimSpace(os.Getenv("GRPC_LISTEN_ADDRESS"))
 	if listenAddress == "" {
@@ -297,15 +434,34 @@ func main() {
 		osrmBaseURL = defaultOSRMBaseURL
 	}
 
+	rabbitURL := strings.TrimSpace(os.Getenv("RABBITMQ_URL"))
+	if rabbitURL == "" {
+		rabbitURL = "amqp://rideshare:rideshare-dev-password@rabbitmq:5672/"
+	}
+
 	listener, err := net.Listen("tcp", listenAddress)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	grpcServer := grpc.NewServer()
-	tripv1.RegisterTripServiceServer(grpcServer, newTripServer(osrmBaseURL, &http.Client{
+	server := newTripServer(osrmBaseURL, &http.Client{
 		Timeout: 10 * time.Second,
-	}))
+	})
+
+	rabbitClient, err := rabbitmq.Dial(rabbitURL)
+	if err != nil {
+		log.Printf("RabbitMQ unavailable; trip.created events disabled: %v", err)
+	} else {
+		defer rabbitClient.Close()
+		if _, err := rabbitClient.DeclareQueue("trip.created"); err != nil {
+			log.Printf("declare trip.created queue: %v", err)
+		} else {
+			server.rabbitClient = rabbitClient
+		}
+	}
+
+	tripv1.RegisterTripServiceServer(grpcServer, server)
 
 	log.Printf("trip service listening on %s", listenAddress)
 	if err := grpcServer.Serve(listener); err != nil {

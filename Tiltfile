@@ -54,7 +54,7 @@ docker_build(
 
 docker_build(
     "rideshare/trip:local",
-    "services/trip",
+    ".",
     dockerfile="services/trip/Dockerfile",
     target="dev",
     live_update=[

@@ -116,6 +116,46 @@ func TestGetFareRejectsUnknownID(t *testing.T) {
 	}
 }
 
+func TestCreateTrip(t *testing.T) {
+	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
+	fareQuote, err := newFareQuote(754, 60)
+	if err != nil {
+		t.Fatalf("newFareQuote returned error: %v", err)
+	}
+	server.storeFareQuote(fareQuote)
+
+	trip, err := server.CreateTrip(context.Background(), &tripv1.CreateTripRequest{
+		RiderId:     "rider-1",
+		FareId:      fareQuote.Id,
+		VehicleType: tripv1.VehicleType_VEHICLE_TYPE_SEDAN,
+		Pickup:      &tripv1.GeoPoint{Latitude: 24.8949, Longitude: 91.8687},
+		Destination: &tripv1.GeoPoint{Latitude: 24.9, Longitude: 91.87},
+	})
+	if err != nil {
+		t.Fatalf("CreateTrip returned error: %v", err)
+	}
+	if trip.Id == "" || trip.Status != "CREATED" {
+		t.Fatalf("unexpected trip: %+v", trip)
+	}
+	if trip.FareMinorUnits != 365 {
+		t.Fatalf("fare = %d, want 365", trip.FareMinorUnits)
+	}
+}
+
+func TestCreateTripRejectsUnknownFare(t *testing.T) {
+	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
+	_, err := server.CreateTrip(context.Background(), &tripv1.CreateTripRequest{
+		RiderId:     "rider-1",
+		FareId:      "missing",
+		VehicleType: tripv1.VehicleType_VEHICLE_TYPE_SEDAN,
+		Pickup:      &tripv1.GeoPoint{Latitude: 24.8949, Longitude: 91.8687},
+		Destination: &tripv1.GeoPoint{Latitude: 24.9, Longitude: 91.87},
+	})
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("status = %v, want NotFound", status.Code(err))
+	}
+}
+
 func TestPreviewTripRejectsMissingCoordinates(t *testing.T) {
 	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
 	_, err := server.PreviewTrip(context.Background(), &tripv1.PreviewTripRequest{})

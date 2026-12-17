@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	TripService_PreviewTrip_FullMethodName = "/rideshare.trip.v1.TripService/PreviewTrip"
 	TripService_GetFare_FullMethodName     = "/rideshare.trip.v1.TripService/GetFare"
+	TripService_CreateTrip_FullMethodName  = "/rideshare.trip.v1.TripService/CreateTrip"
 )
 
 // TripServiceClient is the client API for TripService service.
@@ -29,6 +30,7 @@ const (
 type TripServiceClient interface {
 	PreviewTrip(ctx context.Context, in *PreviewTripRequest, opts ...grpc.CallOption) (*PreviewTripResponse, error)
 	GetFare(ctx context.Context, in *GetFareRequest, opts ...grpc.CallOption) (*FareQuote, error)
+	CreateTrip(ctx context.Context, in *CreateTripRequest, opts ...grpc.CallOption) (*Trip, error)
 }
 
 type tripServiceClient struct {
@@ -59,12 +61,23 @@ func (c *tripServiceClient) GetFare(ctx context.Context, in *GetFareRequest, opt
 	return out, nil
 }
 
+func (c *tripServiceClient) CreateTrip(ctx context.Context, in *CreateTripRequest, opts ...grpc.CallOption) (*Trip, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Trip)
+	err := c.cc.Invoke(ctx, TripService_CreateTrip_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TripServiceServer is the server API for TripService service.
 // All implementations must embed UnimplementedTripServiceServer
 // for forward compatibility.
 type TripServiceServer interface {
 	PreviewTrip(context.Context, *PreviewTripRequest) (*PreviewTripResponse, error)
 	GetFare(context.Context, *GetFareRequest) (*FareQuote, error)
+	CreateTrip(context.Context, *CreateTripRequest) (*Trip, error)
 	mustEmbedUnimplementedTripServiceServer()
 }
 
@@ -80,6 +93,9 @@ func (UnimplementedTripServiceServer) PreviewTrip(context.Context, *PreviewTripR
 }
 func (UnimplementedTripServiceServer) GetFare(context.Context, *GetFareRequest) (*FareQuote, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetFare not implemented")
+}
+func (UnimplementedTripServiceServer) CreateTrip(context.Context, *CreateTripRequest) (*Trip, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateTrip not implemented")
 }
 func (UnimplementedTripServiceServer) mustEmbedUnimplementedTripServiceServer() {}
 func (UnimplementedTripServiceServer) testEmbeddedByValue()                     {}
@@ -138,6 +154,24 @@ func _TripService_GetFare_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TripService_CreateTrip_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateTripRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TripServiceServer).CreateTrip(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TripService_CreateTrip_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TripServiceServer).CreateTrip(ctx, req.(*CreateTripRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TripService_ServiceDesc is the grpc.ServiceDesc for TripService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -152,6 +186,10 @@ var TripService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetFare",
 			Handler:    _TripService_GetFare_Handler,
+		},
+		{
+			MethodName: "CreateTrip",
+			Handler:    _TripService_CreateTrip_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

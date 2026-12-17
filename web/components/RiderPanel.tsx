@@ -20,6 +20,10 @@ interface RiderPanelProps {
   preview: TripPreview | null;
   loading: boolean;
   error: string | null;
+  creating: boolean;
+  createdTripID: string | null;
+  createError: string | null;
+  onSelectVehicle: (fare: FareOption) => void;
 }
 
 function formatFare(fareMinorUnits: number, currencyCode: string) {
@@ -43,7 +47,15 @@ function formatDuration(durationSeconds: number) {
   return minutes ? `${hours} hr ${minutes} min` : `${hours} hr`;
 }
 
-export function RiderPanel({ preview, loading, error }: RiderPanelProps) {
+export function RiderPanel({
+  preview,
+  loading,
+  error,
+  creating,
+  createdTripID,
+  createError,
+  onSelectVehicle,
+}: RiderPanelProps) {
   return (
     <aside
       className={`${design.presets.surfaceCard} flex flex-col gap-5 p-5 sm:p-6`}
@@ -69,6 +81,23 @@ export function RiderPanel({ preview, loading, error }: RiderPanelProps) {
       {error && (
         <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
           {error}
+        </div>
+      )}
+
+      {createError && (
+        <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300">
+          {createError}
+        </div>
+      )}
+
+      {createdTripID && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+            Trip created
+          </p>
+          <p className={`${design.typography.caption} mt-1 break-all text-[var(--text-secondary)]`}>
+            {createdTripID}
+          </p>
         </div>
       )}
 
@@ -106,6 +135,9 @@ export function RiderPanel({ preview, loading, error }: RiderPanelProps) {
               <button
                 key={fare.vehicleType}
                 type="button"
+                disabled={creating}
+                onClick={() => onSelectVehicle(fare)}
+                aria-label={`Select ${fare.vehicleType}`}
                 className="flex items-center justify-between rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 text-left transition-colors hover:border-[var(--text-secondary)]"
               >
                 <div>

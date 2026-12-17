@@ -7,6 +7,8 @@ COPY services/api-gateway/websocket.go ./
 COPY services/api-gateway/dev-entrypoint.sh /dev-entrypoint.sh
 COPY services/trip/go.mod services/trip/go.sum /trip/
 COPY services/trip/gen /trip/gen
+COPY shared/go.mod shared/go.sum /shared/
+COPY shared/messaging/rabbitmq /shared/messaging/rabbitmq
 COPY services/driver/go.mod services/driver/go.sum /driver/
 COPY services/driver/gen /driver/gen
 ENV GOCACHE=/tmp/go-cache
@@ -23,6 +25,8 @@ COPY services/api-gateway/main.go ./
 COPY services/api-gateway/websocket.go ./
 COPY services/trip/go.mod services/trip/go.sum /trip/
 COPY services/trip/gen /trip/gen
+COPY shared/go.mod shared/go.sum /shared/
+COPY shared/messaging/rabbitmq /shared/messaging/rabbitmq
 COPY services/driver/go.mod services/driver/go.sum /driver/
 COPY services/driver/gen /driver/gen
 RUN go mod download

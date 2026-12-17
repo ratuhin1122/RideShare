@@ -4,7 +4,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { DriverPanel } from "@/components/DriverPanel";
 import { RideMap } from "@/components/RideMap";
-import { RiderPanel, type TripPreview } from "@/components/RiderPanel";
+import {
+  RiderPanel,
+  type FareOption,
+  type TripPreview,
+} from "@/components/RiderPanel";
 import { design } from "@/config/design";
 import { useTabUserId } from "@/lib/user-id";
 import { useGatewayWebSocket } from "@/lib/use-gateway-websocket";
@@ -29,6 +33,11 @@ export function MapPageShell({
   const [preview, setPreview] = useState<TripPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [createdTripID, setCreatedTripID] = useState<string | null>(null);
+  const [creatingTrip, setCreatingTrip] = useState(false);
+  const [createTripError, setCreateTripError] = useState<string | null>(null);
+  const [selectedPickup, setSelectedPickup] = useState<[number, number] | null>(null);
+  const [selectedDestination, setSelectedDestination] = useState<[number, number] | null>(null);
   const [driverCarType, setDriverCarType] = useState("SEDAN");
   const userId = useTabUserId();
   const wsRole = showDriverPanel ? "driver" : "rider";
@@ -55,6 +64,10 @@ export function MapPageShell({
     pickup: [number, number],
     destination: [number, number],
   ) {
+    setSelectedPickup(pickup);
+    setSelectedDestination(destination);
+    setCreatedTripID(null);
+    setCreateTripError(null);
     setPreviewLoading(true);
     setPreviewError(null);
     const gatewayUrl =
@@ -83,6 +96,49 @@ export function MapPageShell({
       );
     } finally {
       setPreviewLoading(false);
+    }
+  }
+
+  async function createTrip(fare: FareOption) {
+    if (!preview || !selectedPickup || !selectedDestination) {
+      setCreateTripError("Pin a destination before selecting a ride");
+      return;
+    }
+
+    setCreatingTrip(true);
+    setCreateTripError(null);
+    const gatewayUrl =
+      process.env.NEXT_PUBLIC_TRIP_GATEWAY_URL ?? "http://localhost:8081";
+
+    try {
+      const response = await fetch(`${gatewayUrl.replace(/\/$/, "")}/trip/create`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          riderId: userId ?? "rider",
+          fareId: preview.fareId,
+          vehicleType: fare.vehicleType,
+          pickup: { latitude: selectedPickup[0], longitude: selectedPickup[1] },
+          destination: {
+            latitude: selectedDestination[0],
+            longitude: selectedDestination[1],
+          },
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`Trip creation failed (${response.status})`);
+      }
+      const data = (await response.json()) as { id: string };
+      setCreatedTripID(data.id);
+    } catch (error) {
+      setCreatedTripID(null);
+      setCreateTripError(
+        error instanceof Error ? error.message : "Could not create trip",
+      );
+    } finally {
+      setCreatingTrip(false);
     }
   }
 
@@ -158,6 +214,10 @@ export function MapPageShell({
               preview={preview}
               loading={previewLoading}
               error={previewError}
+              creating={creatingTrip}
+              createdTripID={createdTripID}
+              createError={createTripError}
+              onSelectVehicle={createTrip}
             />
           )}
           <RideMap

@@ -7,6 +7,7 @@ option go_package = "github.com/ratuhin1122/RideShare/services/trip/gen/tripv1;t
 service TripService {
   rpc PreviewTrip(PreviewTripRequest) returns (PreviewTripResponse);
   rpc GetFare(GetFareRequest) returns (FareQuote);
+  rpc CreateTrip(CreateTripRequest) returns (Trip);
 }
 
 message GeoPoint {
@@ -56,4 +57,26 @@ message FareQuote {
 
 message GetFareRequest {
   string id = 1;
+}
+
+message CreateTripRequest {
+  string rider_id = 1;
+  string fare_id = 2;
+  VehicleType vehicle_type = 3;
+  GeoPoint pickup = 4;
+  GeoPoint destination = 5;
+}
+
+message Trip {
+  string id = 1;
+  string rider_id = 2;
+  string fare_id = 3;
+  VehicleType vehicle_type = 4;
+  GeoPoint pickup = 5;
+  GeoPoint destination = 6;
+  int64 fare_minor_units = 7;
+  string currency_code = 8;
+  int64 distance_meters = 9;
+  int64 duration_seconds = 10;
+  string status = 11;
 }
