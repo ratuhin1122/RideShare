@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -18,6 +19,7 @@ import (
 
 const (
 	defaultFrontendOrigin = "http://localhost:3000"
+	defaultDriverAddress  = "driver:50052"
 	defaultTripAddress    = "trip:50051"
 	listenAddress         = ":8081"
 )
@@ -66,6 +68,10 @@ func main() {
 	if tripAddress == "" {
 		tripAddress = defaultTripAddress
 	}
+	driverAddress := strings.TrimSpace(os.Getenv("DRIVER_GRPC_ADDRESS"))
+	if driverAddress == "" {
+		driverAddress = defaultDriverAddress
+	}
 
 	tripConnection, err := grpc.NewClient(
 		tripAddress,
@@ -76,9 +82,22 @@ func main() {
 	}
 	defer tripConnection.Close()
 
+	driverConnection, err := grpc.NewClient(
+		driverAddress,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		log.Fatalf("create driver gRPC client: %v", err)
+	}
+	defer driverConnection.Close()
+
 	server := &http.Server{
-		Addr:              listenAddress,
-		Handler:           newHandlerWithTrip(frontendOrigin, tripv1.NewTripServiceClient(tripConnection)),
+		Addr: listenAddress,
+		Handler: newHandlerWithServices(
+			frontendOrigin,
+			tripv1.NewTripServiceClient(tripConnection),
+			driverv1.NewDriverServiceClient(driverConnection),
+		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -93,6 +112,10 @@ func newHandler(frontendOrigin string) http.Handler {
 }
 
 func newHandlerWithTrip(frontendOrigin string, tripClient tripPreviewClient) http.Handler {
+	return newHandlerWithServices(frontendOrigin, tripClient, nil)
+}
+
+func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient, driverClient driverServiceClient) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -179,6 +202,10 @@ func newHandlerWithTrip(frontendOrigin string, tripClient tripPreviewClient) htt
 			log.Printf("write trip preview response: %v", err)
 		}
 	})
+
+	websocketHub := newWebsocketHub(frontendOrigin, driverClient)
+	mux.HandleFunc("/ws/rider", websocketHub.handleRider)
+	mux.HandleFunc("/ws/driver", websocketHub.handleDriver)
 
 	return corsMiddleware(frontendOrigin, mux)
 }

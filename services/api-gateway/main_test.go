@@ -7,7 +7,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gorilla/websocket"
+	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
 	"google.golang.org/grpc"
 )
@@ -16,6 +19,44 @@ type fakeTripPreviewClient struct {
 	response *tripv1.PreviewTripResponse
 	request  *tripv1.PreviewTripRequest
 	err      error
+}
+
+type fakeDriverClient struct {
+	registered []*driverv1.RegisterDriverRequest
+	removed    []string
+}
+
+func (c *fakeDriverClient) RegisterDriver(
+	ctx context.Context,
+	request *driverv1.RegisterDriverRequest,
+	options ...grpc.CallOption,
+) (*driverv1.Driver, error) {
+	c.registered = append(c.registered, request)
+	return &driverv1.Driver{
+		Id:        request.Id,
+		Name:      request.Name,
+		CarType:   request.CarType,
+		Latitude:  request.Latitude,
+		Longitude: request.Longitude,
+		Available: true,
+	}, nil
+}
+
+func (c *fakeDriverClient) RemoveDriver(
+	ctx context.Context,
+	request *driverv1.RemoveDriverRequest,
+	options ...grpc.CallOption,
+) (*driverv1.RemoveDriverResponse, error) {
+	c.removed = append(c.removed, request.Id)
+	return &driverv1.RemoveDriverResponse{Removed: true}, nil
+}
+
+func (c *fakeDriverClient) FindAvailableDrivers(
+	ctx context.Context,
+	request *driverv1.FindAvailableDriversRequest,
+	options ...grpc.CallOption,
+) (*driverv1.FindAvailableDriversResponse, error) {
+	return &driverv1.FindAvailableDriversResponse{}, nil
 }
 
 func (c *fakeTripPreviewClient) PreviewTrip(
@@ -159,5 +200,63 @@ func TestTripPreviewRequiresCoordinates(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want BadRequest", response.Code)
+	}
+}
+
+func TestRiderWebSocketConnect(t *testing.T) {
+	handler := newHandlerWithServices(defaultFrontendOrigin, nil, nil)
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	url := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/rider"
+	connection, _, err := websocket.DefaultDialer.Dial(url, nil)
+	if err != nil {
+		t.Fatalf("dial rider websocket: %v", err)
+	}
+	defer connection.Close()
+
+	var message map[string]string
+	if err := connection.ReadJSON(&message); err != nil {
+		t.Fatalf("read rider websocket message: %v", err)
+	}
+	if message["type"] != "connected" || message["role"] != "rider" {
+		t.Fatalf("unexpected rider websocket message: %+v", message)
+	}
+}
+
+func TestDriverWebSocketRegistersAndRemoves(t *testing.T) {
+	fakeDriver := &fakeDriverClient{}
+	handler := newHandlerWithServices(defaultFrontendOrigin, nil, fakeDriver)
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	url := "ws" + strings.TrimPrefix(server.URL, "http") +
+		"/ws/driver?id=driver-1&name=Alex&carType=SUV&latitude=24.8949&longitude=91.8687"
+	connection, _, err := websocket.DefaultDialer.Dial(url, nil)
+	if err != nil {
+		t.Fatalf("dial driver websocket: %v", err)
+	}
+
+	var message map[string]any
+	if err := connection.ReadJSON(&message); err != nil {
+		t.Fatalf("read driver websocket message: %v", err)
+	}
+	if message["type"] != "registered" {
+		t.Fatalf("unexpected driver websocket message: %+v", message)
+	}
+	if len(fakeDriver.registered) != 1 {
+		t.Fatalf("registered count = %d, want 1", len(fakeDriver.registered))
+	}
+
+	if err := connection.Close(); err != nil {
+		t.Fatalf("close driver websocket: %v", err)
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for len(fakeDriver.removed) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(fakeDriver.removed) != 1 || fakeDriver.removed[0] != "driver-1" {
+		t.Fatalf("removed IDs = %+v, want driver-1", fakeDriver.removed)
 	}
 }

@@ -20,7 +20,9 @@ docker_build(
             "services/api-gateway/dev-entrypoint.sh",
         ]),
         sync("services/api-gateway/main.go", "/src/main.go"),
+        sync("services/api-gateway/websocket.go", "/src/websocket.go"),
         sync("services/trip/gen", "/trip/gen"),
+        sync("services/driver/gen", "/driver/gen"),
         run(
             "cd /src && go build -o /tmp/api-gateway.new . "
             + "&& mv /tmp/api-gateway.new /tmp/api-gateway "

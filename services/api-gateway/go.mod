@@ -3,6 +3,8 @@ module github.com/ratuhin1122/RideShare/services/api-gateway
 go 1.22
 
 require (
+	github.com/gorilla/websocket v1.5.3
+	github.com/ratuhin1122/RideShare/services/driver v0.0.0
 	github.com/ratuhin1122/RideShare/services/trip v0.0.0
 	google.golang.org/grpc v1.70.0
 )
@@ -16,3 +18,5 @@ require (
 )
 
 replace github.com/ratuhin1122/RideShare/services/trip => ../trip
+
+replace github.com/ratuhin1122/RideShare/services/driver => ../driver

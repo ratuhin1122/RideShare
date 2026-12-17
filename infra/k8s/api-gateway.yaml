@@ -28,6 +28,8 @@ spec:
           env:
             - name: TRIP_GRPC_ADDRESS
               value: "trip:50051"
+            - name: DRIVER_GRPC_ADDRESS
+              value: "driver:50052"
           ports:
             - name: http
               containerPort: 8081

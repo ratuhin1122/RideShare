@@ -39,3 +39,10 @@ gRPC service. Example:
   "destination": {"latitude": 24.9, "longitude": 91.87}
 }
 ```
+
+WebSocket endpoints:
+
+- `ws://localhost:8081/ws/rider`
+- `ws://localhost:8081/ws/driver?id=driver-1&name=Alex&carType=SEDAN&latitude=24.8949&longitude=91.8687`
+
+Disconnecting a driver closes its in-memory registration.
