@@ -20,6 +20,8 @@ import (
 const (
 	defaultListenAddress = ":8082"
 	defaultQueueName     = "trip.accepted"
+	maxCheckoutAttempts  = 5
+	checkoutRetryDelay   = 3 * time.Second
 )
 
 type tripAcceptedEvent struct {
@@ -35,11 +37,10 @@ type tripAcceptedEvent struct {
 }
 
 type checkoutService struct {
-	successURL   string
-	cancelURL    string
-	gatewayURL   string
-	httpClient   *http.Client
-	stripeSecret string
+	successURL string
+	cancelURL  string
+	gatewayURL string
+	httpClient *http.Client
 }
 
 func newCheckoutService() (*checkoutService, error) {
@@ -47,14 +48,17 @@ func newCheckoutService() (*checkoutService, error) {
 	if stripeSecret == "" {
 		return nil, errors.New("STRIPE_SECRET_KEY is required")
 	}
+	if !strings.HasPrefix(stripeSecret, "sk_test_") {
+		return nil, errors.New("STRIPE_SECRET_KEY must be a test mode key (sk_test_...)")
+	}
 
 	successURL := strings.TrimSpace(os.Getenv("PAYMENT_SUCCESS_URL"))
 	if successURL == "" {
-		successURL = "http://localhost:3000/rider?payment=success"
+		successURL = "http://localhost:3000/rider/payment/success"
 	}
 	cancelURL := strings.TrimSpace(os.Getenv("PAYMENT_CANCEL_URL"))
 	if cancelURL == "" {
-		cancelURL = "http://localhost:3000/rider?payment=cancel"
+		cancelURL = "http://localhost:3000/rider/payment/cancel"
 	}
 	gatewayURL := strings.TrimSpace(os.Getenv("API_GATEWAY_URL"))
 	if gatewayURL == "" {
@@ -63,11 +67,10 @@ func newCheckoutService() (*checkoutService, error) {
 
 	stripe.Key = stripeSecret
 	return &checkoutService{
-		successURL:   successURL,
-		cancelURL:    cancelURL,
-		gatewayURL:   gatewayURL,
-		httpClient:   &http.Client{Timeout: 10 * time.Second},
-		stripeSecret: stripeSecret,
+		successURL: successURL,
+		cancelURL:  cancelURL,
+		gatewayURL: gatewayURL,
+		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}, nil
 }
 
@@ -108,6 +111,9 @@ func (s *checkoutService) handleAccepted(ctx context.Context, event tripAccepted
 			"rider_id": event.Trip.RiderID,
 		},
 	}
+	params.Context = ctx
+	// A retry for the same trip returns the same session instead of a new one.
+	params.SetIdempotencyKey("checkout-" + event.Trip.ID)
 
 	session, err := checkoutsession.New(params)
 	if err != nil {
@@ -148,6 +154,24 @@ func (s *checkoutService) handleAccepted(ctx context.Context, event tripAccepted
 		return errors.New("gateway rejected Stripe Checkout URL")
 	}
 	return nil
+}
+
+// handleWithRetry covers short outages, such as the rider's page reconnecting.
+// It gives up after a few attempts so one bad trip cannot block the queue.
+func (s *checkoutService) handleWithRetry(event tripAcceptedEvent) {
+	for attempt := 1; attempt <= maxCheckoutAttempts; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		err := s.handleAccepted(ctx, event)
+		cancel()
+		if err == nil {
+			return
+		}
+		log.Printf("checkout for trip %q (attempt %d/%d): %v", event.Trip.ID, attempt, maxCheckoutAttempts, err)
+		if attempt < maxCheckoutAttempts {
+			time.Sleep(checkoutRetryDelay)
+		}
+	}
+	log.Printf("giving up on checkout for trip %q", event.Trip.ID)
 }
 
 func dialRabbitMQWithRetry(rabbitURL string) (*rabbitmq.Client, error) {
@@ -196,12 +220,7 @@ func main() {
 				log.Printf("invalid trip.accepted event: %v", err)
 				return delivery.Ack()
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			if err := checkout.handleAccepted(ctx, event); err != nil {
-				log.Printf("create Stripe Checkout: %v", err)
-				return err
-			}
+			checkout.handleWithRetry(event)
 			return delivery.Ack()
 		})
 		if consumeErr != nil {

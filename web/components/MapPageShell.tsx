@@ -13,6 +13,7 @@ import { design } from "@/config/design";
 import { useTabUserId } from "@/lib/user-id";
 import { useGatewayWebSocket } from "@/lib/use-gateway-websocket";
 import {
+  clearRiderTrip,
   loadRiderTrip,
   saveRiderTrip,
   type StoredRiderTrip,
@@ -70,8 +71,14 @@ export function MapPageShell({
       query: websocketQuery,
     });
 
+  // Ignore messages that belong to an earlier trip.
+  const tripMessage =
+    createdTripID && lastMessage?.tripId === createdTripID ? lastMessage : null;
+  const noDrivers =
+    tripMessage?.type === "trip.status" &&
+    tripMessage.status === "NO_DRIVERS_AVAILABLE";
   const livePaymentCheckout =
-    lastMessage?.type === "payment.checkout" ? lastMessage : null;
+    tripMessage?.type === "payment.checkout" ? tripMessage : null;
   const paymentCheckout = livePaymentCheckout ?? restoredPaymentCheckout;
 
   useEffect(() => {
@@ -82,12 +89,20 @@ export function MapPageShell({
     if (!stored?.preview) {
       return;
     }
+    // A paid trip is finished: show the result once, then forget the trip.
+    const paid = stored.paymentStatus === "success";
+    if (paid) {
+      clearRiderTrip();
+    }
     queueMicrotask(() => {
       setPreview(stored.preview);
       setSelectedPickup(stored.pickup);
       setSelectedDestination(stored.destination);
-      setCreatedTripID(stored.createdTripID);
       setRestoredPaymentStatus(stored.paymentStatus);
+      if (paid) {
+        return;
+      }
+      setCreatedTripID(stored.createdTripID);
       if (stored.checkoutUrl) {
         setRestoredPaymentCheckout({
           checkoutUrl: stored.checkoutUrl,
@@ -106,6 +121,10 @@ export function MapPageShell({
       !selectedDestination ||
       !createdTripID
     ) {
+      return;
+    }
+    if (noDrivers) {
+      clearRiderTrip();
       return;
     }
     saveRiderTrip({
@@ -129,6 +148,7 @@ export function MapPageShell({
     });
   }, [
     createdTripID,
+    noDrivers,
     paymentCheckout,
     preview,
     restoredPaymentStatus,
@@ -145,13 +165,20 @@ export function MapPageShell({
     });
   }
 
+  function resetTrip() {
+    clearRiderTrip();
+    setCreatedTripID(null);
+    setRestoredPaymentStatus(undefined);
+    setRestoredPaymentCheckout(null);
+  }
+
   async function previewTrip(
     pickup: [number, number],
     destination: [number, number],
   ) {
     setSelectedPickup(pickup);
     setSelectedDestination(destination);
-    setCreatedTripID(null);
+    resetTrip();
     setCreateTripError(null);
     setPreviewLoading(true);
     setPreviewError(null);
@@ -203,6 +230,7 @@ export function MapPageShell({
       return;
     }
 
+    resetTrip();
     setCreatingTrip(true);
     setCreateTripError(null);
     const gatewayUrl =
@@ -319,17 +347,17 @@ export function MapPageShell({
               loading={previewLoading}
               error={previewError}
               creating={creatingTrip}
-              createdTripID={createdTripID}
+              createdTripID={noDrivers ? null : createdTripID}
               createError={createTripError}
               onSelectVehicle={createTrip}
               tripAnswer={
-                lastMessage?.type === "trip.answer"
-                  ? lastMessage
+                tripMessage?.type === "trip.answer"
+                  ? tripMessage
                   : null
               }
               tripStatus={
-                lastMessage?.type === "trip.status"
-                  ? lastMessage
+                tripMessage?.type === "trip.status"
+                  ? tripMessage
                   : null
               }
               paymentCheckout={

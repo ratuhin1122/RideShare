@@ -43,5 +43,5 @@ publishing, consuming, and acknowledgement helpers.
 
 The payment service consumes `trip.accepted`, creates Stripe test Checkout
 sessions using the server-side fare, and sends the Checkout URL to the rider
-through the API gateway. Set `sk_test_*` and `pk_test_*` values in the
-`stripe-credentials` Kubernetes Secret.
+through the API gateway. Create the `stripe-credentials` Kubernetes Secret with
+your `sk_test_*` key first; see `services/payment/README.md`.

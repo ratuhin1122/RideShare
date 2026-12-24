@@ -20,6 +20,13 @@ export function saveRiderTrip(trip: StoredRiderTrip) {
   window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(trip));
 }
 
+export function clearRiderTrip() {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.sessionStorage.removeItem(STORAGE_KEY);
+}
+
 export function loadRiderTrip(): StoredRiderTrip | null {
   if (typeof window === "undefined") {
     return null;

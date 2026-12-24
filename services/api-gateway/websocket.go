@@ -28,6 +28,7 @@ type driverServiceClient interface {
 type websocketHub struct {
 	upgrader       websocket.Upgrader
 	mu             sync.Mutex
+	registrationMu sync.Mutex // serializes driver connects and disconnects
 	riderIDs       map[*websocket.Conn]string
 	driverSockets  map[*websocket.Conn]string
 	driverDetails  map[string]*driverv1.Driver
@@ -148,8 +149,10 @@ func (hub *websocketHub) handleDriver(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hub.registrationMu.Lock()
 	driver, err := hub.registerDriver(r)
 	if err != nil {
+		hub.registrationMu.Unlock()
 		log.Printf("register driver websocket: %v", err)
 		connection.WriteJSON(map[string]string{"type": "error", "message": err.Error()})
 		connection.Close()
@@ -160,10 +163,23 @@ func (hub *websocketHub) handleDriver(w http.ResponseWriter, r *http.Request) {
 	hub.driverSockets[connection] = driver.Id
 	hub.driverDetails[driver.Id] = driverJSONDriver(driver)
 	hub.mu.Unlock()
+	hub.registrationMu.Unlock()
 
 	defer func() {
+		defer connection.Close()
+		hub.registrationMu.Lock()
+		defer hub.registrationMu.Unlock()
+
 		hub.mu.Lock()
 		delete(hub.driverSockets, connection)
+		// After a reload or reconnect, the same driver may already have a newer
+		// connection. Then the driver must stay registered.
+		for _, connectedDriverID := range hub.driverSockets {
+			if connectedDriverID == driver.Id {
+				hub.mu.Unlock()
+				return
+			}
+		}
 		delete(hub.driverDetails, driver.Id)
 		hub.mu.Unlock()
 
@@ -173,7 +189,6 @@ func (hub *websocketHub) handleDriver(w http.ResponseWriter, r *http.Request) {
 		if removeErr != nil {
 			log.Printf("remove disconnected driver %q: %v", driver.Id, removeErr)
 		}
-		connection.Close()
 	}()
 
 	hub.writeJSON(connection, map[string]any{"type": "registered", "driver": driverJSON(driver)})

@@ -321,6 +321,46 @@ func TestDriverWebSocketRegistersAndRemoves(t *testing.T) {
 	}
 }
 
+func TestDriverReconnectKeepsDriverRegistered(t *testing.T) {
+	fakeDriver := &fakeDriverClient{}
+	hub := newWebsocketHub(defaultFrontendOrigin, fakeDriver)
+	server := httptest.NewServer(http.HandlerFunc(hub.handleDriver))
+	defer server.Close()
+
+	url := "ws" + strings.TrimPrefix(server.URL, "http") + "?id=driver-1"
+	connect := func() *websocket.Conn {
+		connection, _, err := websocket.DefaultDialer.Dial(url, nil)
+		if err != nil {
+			t.Fatalf("dial driver websocket: %v", err)
+		}
+		var message map[string]any
+		if err := connection.ReadJSON(&message); err != nil {
+			t.Fatalf("read driver websocket message: %v", err)
+		}
+		return connection
+	}
+	oldConnection := connect()
+	newConnection := connect()
+	defer newConnection.Close()
+	oldConnection.Close()
+
+	connectedSockets := func() int {
+		hub.registrationMu.Lock()
+		defer hub.registrationMu.Unlock()
+		return len(hub.driverSockets)
+	}
+	deadline := time.Now().Add(time.Second)
+	for connectedSockets() != 1 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if count := connectedSockets(); count != 1 {
+		t.Fatalf("connected sockets = %d, want 1", count)
+	}
+	if len(fakeDriver.removed) != 0 {
+		t.Fatalf("removed IDs = %+v, want none", fakeDriver.removed)
+	}
+}
+
 func TestTripDispatchRejectsDisconnectedDriver(t *testing.T) {
 	handler := newHandlerWithServices(defaultFrontendOrigin, nil, nil)
 	request := httptest.NewRequest(
