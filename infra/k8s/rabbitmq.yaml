@@ -27,6 +27,11 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext:
+        # Start as the image's rabbitmq user; switching from root needs
+        # capabilities that are dropped below.
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
         seccompProfile:
           type: RuntimeDefault
       containers:
