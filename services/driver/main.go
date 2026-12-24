@@ -189,6 +189,7 @@ func (s *driverServer) dispatchTripCreated(ctx context.Context, gatewayURL strin
 		log.Printf("no available %s drivers for trip %q", event.Trip.VehicleType, event.Trip.ID)
 		statusBody, err := json.Marshal(map[string]any{
 			"tripId":  event.Trip.ID,
+			"riderId": event.Trip.RiderID,
 			"status":  "NO_DRIVERS_AVAILABLE",
 			"message": "No drivers available",
 		})

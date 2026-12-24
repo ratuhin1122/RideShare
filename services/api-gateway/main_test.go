@@ -479,3 +479,87 @@ func TestTripOfferTimeoutBroadcastsNoDrivers(t *testing.T) {
 		t.Fatalf("unexpected no-driver message: %+v", noDriverMessage)
 	}
 }
+
+func TestDeclineThenTimeoutOffersNextDriver(t *testing.T) {
+	fakeDriver := &fakeDriverClient{available: []*driverv1.Driver{
+		{Id: "driver-1", CarType: driverv1.CarType_CAR_TYPE_SEDAN, Available: true},
+		{Id: "driver-2", CarType: driverv1.CarType_CAR_TYPE_SEDAN, Available: true},
+	}}
+	hub := newWebsocketHub(defaultFrontendOrigin, fakeDriver)
+	if hub.offerTimeout != 15*time.Second {
+		t.Fatalf("offer timeout = %s, want 15s", hub.offerTimeout)
+	}
+	hub.offerTimeout = 500 * time.Millisecond
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws/rider", hub.handleRider)
+	mux.HandleFunc("/ws/driver", hub.handleDriver)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	// Dials and consumes the initial connected/registered message.
+	dial := func(path string) *websocket.Conn {
+		t.Helper()
+		connection, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+path, nil)
+		if err != nil {
+			t.Fatalf("dial %s: %v", path, err)
+		}
+		t.Cleanup(func() { connection.Close() })
+		_ = connection.SetReadDeadline(time.Now().Add(5 * time.Second))
+		var greeting map[string]any
+		if err := connection.ReadJSON(&greeting); err != nil {
+			t.Fatalf("read greeting from %s: %v", path, err)
+		}
+		return connection
+	}
+	expect := func(connection *websocket.Conn, key, want string) {
+		t.Helper()
+		var message map[string]any
+		if err := connection.ReadJSON(&message); err != nil {
+			t.Fatalf("read message with %s=%s: %v", key, want, err)
+		}
+		if message[key] != want {
+			t.Fatalf("message = %+v, want %s=%s", message, key, want)
+		}
+	}
+
+	rider := dial("/ws/rider?id=rider-1")
+	otherRider := dial("/ws/rider?id=rider-2")
+	first := dial("/ws/driver?id=driver-1&carType=SEDAN")
+	second := dial("/ws/driver?id=driver-2&carType=SEDAN")
+
+	trip := map[string]any{"id": "trip-1", "riderId": "rider-1", "vehicleType": "SEDAN"}
+	if err := hub.dispatchTrip("driver-1", trip); err != nil {
+		t.Fatalf("dispatchTrip returned error: %v", err)
+	}
+	expect(first, "type", "trip.request")
+	if err := first.WriteJSON(map[string]any{"type": "trip.answer", "tripId": "trip-1", "answer": "DECLINE"}); err != nil {
+		t.Fatalf("write decline: %v", err)
+	}
+	expect(first, "type", "trip.answer.result")
+	expect(rider, "answer", "DECLINE")
+
+	// The second driver is offered the trip and lets it expire.
+	expect(second, "type", "trip.request")
+	expect(second, "type", "trip.offer.expired")
+	expect(rider, "answer", "TIMEOUT")
+	expect(rider, "message", "No drivers available")
+
+	// Both drivers were put back in the pool: 2 connects + 2 re-registrations.
+	if len(fakeDriver.registered) != 4 {
+		t.Fatalf("registered count = %d, want 4", len(fakeDriver.registered))
+	}
+
+	// A late accept is rejected.
+	if err := second.WriteJSON(map[string]any{"type": "trip.answer", "tripId": "trip-1", "answer": "ACCEPT"}); err != nil {
+		t.Fatalf("write late accept: %v", err)
+	}
+	expect(second, "reason", "duplicate answer")
+
+	// Another rider hears nothing about this trip.
+	_ = otherRider.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+	var unexpected map[string]any
+	if err := otherRider.ReadJSON(&unexpected); err == nil {
+		t.Fatalf("other rider received %+v", unexpected)
+	}
+}

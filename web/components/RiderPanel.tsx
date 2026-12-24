@@ -127,7 +127,9 @@ export function RiderPanel({
           <p className="text-sm font-semibold text-[var(--text-primary)]">
             {String(tripAnswer.answer ?? "").toUpperCase() === "ACCEPT"
               ? "Driver accepted the trip"
-              : "Driver declined the trip"}
+              : String(tripAnswer.answer ?? "").toUpperCase() === "TIMEOUT"
+                ? "Driver did not respond. Finding another driver..."
+                : "Driver declined. Finding another driver..."}
           </p>
           <p className={`${design.typography.caption} mt-1 text-[var(--text-secondary)]`}>
             Trip {String(tripAnswer.tripId ?? "")}

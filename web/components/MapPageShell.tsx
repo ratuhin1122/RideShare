@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { DriverPanel } from "@/components/DriverPanel";
 import { RideMap } from "@/components/RideMap";
@@ -50,20 +50,19 @@ export function MapPageShell({
     useState<Record<string, unknown> | null>(null);
   const userId = useTabUserId();
   const wsRole = showDriverPanel ? "driver" : "rider";
-  let websocketQuery: Record<string, string> | undefined;
-  if (wsRole === "driver") {
-    websocketQuery = {
-      id: userId ?? "driver",
-      name: "Driver",
-      carType: driverCarType,
-      latitude: "24.8949",
-      longitude: "91.8687",
-    };
-  } else {
-    websocketQuery = {
-      id: userId ?? "rider",
-    };
-  }
+  // Memoized because a new query object makes the WebSocket reconnect.
+  const websocketQuery = useMemo((): Record<string, string> => {
+    if (wsRole === "driver") {
+      return {
+        id: userId ?? "driver",
+        name: "Driver",
+        carType: driverCarType,
+        latitude: "24.8949",
+        longitude: "91.8687",
+      };
+    }
+    return { id: userId ?? "rider" };
+  }, [wsRole, userId, driverCarType]);
   const { status: websocketStatus, lastMessage, sendMessage } =
     useGatewayWebSocket({
       role: wsRole,

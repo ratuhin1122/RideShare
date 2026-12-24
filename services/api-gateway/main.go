@@ -380,6 +380,7 @@ func newHandlerWithServicesAndRabbit(
 		defer r.Body.Close()
 		var statusRequest struct {
 			TripID  string `json:"tripId"`
+			RiderID string `json:"riderId"`
 			Status  string `json:"status"`
 			Message string `json:"message"`
 		}
@@ -396,7 +397,7 @@ func newHandlerWithServicesAndRabbit(
 		if message == "" {
 			message = "No drivers available"
 		}
-		websocketHub.broadcastToRiders(map[string]any{
+		websocketHub.sendToRider(statusRequest.RiderID, map[string]any{
 			"type":    "trip.status",
 			"tripId":  statusRequest.TripID,
 			"status":  "NO_DRIVERS_AVAILABLE",
