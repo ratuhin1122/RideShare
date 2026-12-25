@@ -127,13 +127,16 @@ func main() {
 	}
 	rabbitClient, err := rabbitmq.Dial(rabbitURL)
 	if err != nil {
-		log.Printf("RabbitMQ unavailable; trip.accepted publishing disabled: %v", err)
+		log.Printf("RabbitMQ unavailable; event publishing disabled: %v", err)
 		rabbitClient = nil
 	} else {
 		defer rabbitClient.Close()
-		if _, err := rabbitClient.DeclareQueue("trip.accepted"); err != nil {
-			log.Printf("declare trip.accepted queue: %v", err)
-			rabbitClient = nil
+		for _, queue := range []string{"trip.accepted", paymentSucceededQueue} {
+			if _, err := rabbitClient.DeclareQueue(queue); err != nil {
+				log.Printf("declare %s queue: %v", queue, err)
+				rabbitClient = nil
+				break
+			}
 		}
 	}
 
@@ -144,6 +147,7 @@ func main() {
 			tripv1.NewTripServiceClient(tripConnection),
 			driverv1.NewDriverServiceClient(driverConnection),
 			rabbitClient,
+			strings.TrimSpace(os.Getenv("STRIPE_WEBHOOK_SECRET")),
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -163,7 +167,7 @@ func newHandlerWithTrip(frontendOrigin string, tripClient tripPreviewClient) htt
 }
 
 func newHandlerWithServices(frontendOrigin string, tripClient tripPreviewClient, driverClient driverServiceClient) http.Handler {
-	return newHandlerWithServicesAndRabbit(frontendOrigin, tripClient, driverClient, nil)
+	return newHandlerWithServicesAndRabbit(frontendOrigin, tripClient, driverClient, nil, "")
 }
 
 func newHandlerWithServicesAndRabbit(
@@ -171,6 +175,7 @@ func newHandlerWithServicesAndRabbit(
 	tripClient tripPreviewClient,
 	driverClient driverServiceClient,
 	rabbitClient *rabbitmq.Client,
+	stripeWebhookSecret string,
 ) http.Handler {
 	mux := http.NewServeMux()
 	websocketHub := newWebsocketHub(frontendOrigin, driverClient)
@@ -450,6 +455,14 @@ func newHandlerWithServicesAndRabbit(
 		w.WriteHeader(http.StatusAccepted)
 		_ = json.NewEncoder(w).Encode(map[string]any{"sent": true})
 	})
+
+	var publishPayment func(context.Context, []byte) error
+	if rabbitClient != nil {
+		publishPayment = func(ctx context.Context, body []byte) error {
+			return rabbitClient.Publish(ctx, paymentSucceededQueue, body)
+		}
+	}
+	mux.Handle("/webhook/stripe", newStripeWebhook(stripeWebhookSecret, publishPayment))
 
 	mux.HandleFunc("/ws/rider", websocketHub.handleRider)
 	mux.HandleFunc("/ws/driver", websocketHub.handleDriver)

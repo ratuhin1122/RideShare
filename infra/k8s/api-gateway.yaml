@@ -42,6 +42,13 @@ spec:
                   key: password
             - name: RABBITMQ_URL
               value: "amqp://$(RABBITMQ_USERNAME):$(RABBITMQ_PASSWORD)@rabbitmq:5672/"
+            # Optional so the gateway still starts before the key is added.
+            - name: STRIPE_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: stripe-credentials
+                  key: webhook-secret
+                  optional: true
           ports:
             - name: http
               containerPort: 8081

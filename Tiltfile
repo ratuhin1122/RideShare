@@ -21,6 +21,7 @@ docker_build(
         ]),
         sync("services/api-gateway/main.go", "/src/main.go"),
         sync("services/api-gateway/websocket.go", "/src/websocket.go"),
+        sync("services/api-gateway/webhook.go", "/src/webhook.go"),
         sync("services/trip/gen", "/trip/gen"),
         sync("services/driver/gen", "/driver/gen"),
         run(

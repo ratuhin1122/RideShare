@@ -7,6 +7,7 @@ require (
 	github.com/ratuhin1122/RideShare/services/driver v0.0.0
 	github.com/ratuhin1122/RideShare/services/trip v0.0.0
 	github.com/ratuhin1122/RideShare/shared v0.0.0
+	github.com/stripe/stripe-go/v81 v81.4.0
 	google.golang.org/grpc v1.70.0
 )
 

@@ -46,3 +46,27 @@ WebSocket endpoints:
 - `ws://localhost:8081/ws/driver?id=driver-1&name=Alex&carType=SEDAN&latitude=24.8949&longitude=91.8687`
 
 Disconnecting a driver closes its in-memory registration.
+
+## Stripe webhook
+
+`POST /webhook/stripe` verifies Stripe's signature and publishes
+`payment.succeeded` to RabbitMQ once per paid Checkout Session. Handled sessions
+are remembered in memory, so a gateway restart forgets them.
+
+Stripe cannot reach `localhost`, so forward events with the Stripe CLI and keep
+it running (`stripe login` first):
+
+```powershell
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded --forward-to localhost:8081/webhook/stripe
+```
+
+Store its signing secret in the existing `stripe-credentials` Secret once, then
+restart the gateway:
+
+```powershell
+$secret = stripe listen --print-secret
+kubectl --context docker-desktop patch secret stripe-credentials -p "stringData: {webhook-secret: $secret}"
+kubectl --context docker-desktop rollout restart deploy/api-gateway
+```
+
+Until the secret is set, the endpoint answers `503`.
