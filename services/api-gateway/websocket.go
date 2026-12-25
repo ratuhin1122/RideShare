@@ -336,7 +336,7 @@ func (hub *websocketHub) sendToRider(riderID string, message map[string]any) {
 }
 
 func (hub *websocketHub) consumeTripPaid() {
-	err := hub.rabbitClient.Consume("trip.paid", func(delivery *rabbitmq.Delivery) error {
+	err := hub.rabbitClient.Consume("trip.paid", func(_ context.Context, delivery *rabbitmq.Delivery) error {
 		var event struct {
 			Trip map[string]any `json:"trip"`
 		}

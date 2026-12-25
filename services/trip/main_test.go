@@ -206,12 +206,12 @@ func TestPaymentSucceededMarksTripPaidOnce(t *testing.T) {
 	}
 	body := []byte(`{"event":"payment.succeeded","tripId":"trip-1"}`)
 
-	if err := server.handlePaymentSucceeded(body, publish); err == nil {
+	if err := server.handlePaymentSucceeded(context.Background(), body, publish); err == nil {
 		t.Fatal("publish failure was not returned, so the message would be lost")
 	}
 	publishErr = nil
 	for i := 0; i < 2; i++ {
-		if err := server.handlePaymentSucceeded(body, publish); err != nil {
+		if err := server.handlePaymentSucceeded(context.Background(), body, publish); err != nil {
 			t.Fatalf("handlePaymentSucceeded returned error: %v", err)
 		}
 	}
@@ -221,7 +221,7 @@ func TestPaymentSucceededMarksTripPaidOnce(t *testing.T) {
 	if published != 1 {
 		t.Fatalf("published %d trip.paid events, want 1", published)
 	}
-	if err := server.handlePaymentSucceeded([]byte(`{"tripId":"unknown"}`), publish); err != nil {
+	if err := server.handlePaymentSucceeded(context.Background(), []byte(`{"tripId":"unknown"}`), publish); err != nil {
 		t.Fatalf("unknown trip must be dropped, got %v", err)
 	}
 }

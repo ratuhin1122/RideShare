@@ -17,12 +17,21 @@ import (
 
 	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
 	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
+	"github.com/ratuhin1122/RideShare/shared/tracing"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 const defaultListenAddress = ":50052"
+
+// gatewayClient passes the trace context to the gateway in HTTP headers.
+var gatewayClient = &http.Client{
+	Timeout:   5 * time.Second,
+	Transport: otelhttp.NewTransport(http.DefaultTransport),
+}
 
 type driverServer struct {
 	driverv1.UnimplementedDriverServiceServer
@@ -202,7 +211,7 @@ func (s *driverServer) dispatchTripCreated(ctx context.Context, gatewayURL strin
 			)
 			if err == nil {
 				statusRequest.Header.Set("Content-Type", "application/json")
-				httpResponse, err := (&http.Client{Timeout: 5 * time.Second}).Do(statusRequest)
+				httpResponse, err := gatewayClient.Do(statusRequest)
 				if err == nil {
 					httpResponse.Body.Close()
 				}
@@ -241,8 +250,7 @@ func (s *driverServer) dispatchTripCreated(ctx context.Context, gatewayURL strin
 	}
 	request.Header.Set("Content-Type", "application/json")
 
-	httpClient := &http.Client{Timeout: 5 * time.Second}
-	httpResponse, err := httpClient.Do(request)
+	httpResponse, err := gatewayClient.Do(request)
 	if err != nil {
 		return err
 	}
@@ -305,7 +313,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	grpcServer := grpc.NewServer()
+	if err := tracing.Setup(context.Background()); err != nil {
+		log.Printf("tracing disabled: %v", err)
+	}
+	grpcServer := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler()))
 	server := newDriverServer()
 	driverv1.RegisterDriverServiceServer(grpcServer, server)
 
@@ -318,8 +329,8 @@ func main() {
 			log.Printf("declare trip.created queue: %v", err)
 		} else {
 			go func() {
-				err := rabbitClient.Consume("trip.created", func(delivery *rabbitmq.Delivery) error {
-					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				err := rabbitClient.Consume("trip.created", func(ctx context.Context, delivery *rabbitmq.Delivery) error {
+					ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 					defer cancel()
 					return server.dispatchTripCreated(ctx, gatewayURL, delivery)
 				})

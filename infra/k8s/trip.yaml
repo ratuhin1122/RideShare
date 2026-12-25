@@ -28,6 +28,10 @@ spec:
           env:
             - name: GRPC_LISTEN_ADDRESS
               value: ":50051"
+            - name: OTEL_SERVICE_NAME
+              value: "trip"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://jaeger:4317"
             - name: OSRM_BASE_URL
               value: "https://router.project-osrm.org"
             - name: RABBITMQ_USERNAME

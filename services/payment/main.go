@@ -13,8 +13,10 @@ import (
 	"time"
 
 	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
+	"github.com/ratuhin1122/RideShare/shared/tracing"
 	"github.com/stripe/stripe-go/v81"
 	checkoutsession "github.com/stripe/stripe-go/v81/checkout/session"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const (
@@ -70,7 +72,11 @@ func newCheckoutService() (*checkoutService, error) {
 		successURL: successURL,
 		cancelURL:  cancelURL,
 		gatewayURL: gatewayURL,
-		httpClient: &http.Client{Timeout: 10 * time.Second},
+		httpClient: &http.Client{
+			Timeout: 10 * time.Second,
+			// Passes the trace context to the gateway in HTTP headers.
+			Transport: otelhttp.NewTransport(http.DefaultTransport),
+		},
 	}, nil
 }
 
@@ -158,10 +164,10 @@ func (s *checkoutService) handleAccepted(ctx context.Context, event tripAccepted
 
 // handleWithRetry covers short outages, such as the rider's page reconnecting.
 // It gives up after a few attempts so one bad trip cannot block the queue.
-func (s *checkoutService) handleWithRetry(event tripAcceptedEvent) {
+func (s *checkoutService) handleWithRetry(ctx context.Context, event tripAcceptedEvent) {
 	for attempt := 1; attempt <= maxCheckoutAttempts; attempt++ {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		err := s.handleAccepted(ctx, event)
+		attemptCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err := s.handleAccepted(attemptCtx, event)
 		cancel()
 		if err == nil {
 			return
@@ -189,6 +195,10 @@ func dialRabbitMQWithRetry(rabbitURL string) (*rabbitmq.Client, error) {
 }
 
 func main() {
+	if err := tracing.Setup(context.Background()); err != nil {
+		log.Printf("tracing disabled: %v", err)
+	}
+
 	checkout, err := newCheckoutService()
 	if err != nil {
 		log.Fatal(err)
@@ -214,13 +224,13 @@ func main() {
 			log.Printf("declare trip.accepted queue: %v", err)
 			return
 		}
-		consumeErr := rabbitClient.Consume(defaultQueueName, func(delivery *rabbitmq.Delivery) error {
+		consumeErr := rabbitClient.Consume(defaultQueueName, func(ctx context.Context, delivery *rabbitmq.Delivery) error {
 			var event tripAcceptedEvent
 			if err := json.Unmarshal(delivery.Delivery.Body, &event); err != nil {
 				log.Printf("invalid trip.accepted event: %v", err)
 				return delivery.Ack()
 			}
-			checkout.handleWithRetry(event)
+			checkout.handleWithRetry(ctx, event)
 			return delivery.Ack()
 		})
 		if consumeErr != nil {

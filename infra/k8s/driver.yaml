@@ -28,6 +28,10 @@ spec:
           env:
             - name: GRPC_LISTEN_ADDRESS
               value: ":50052"
+            - name: OTEL_SERVICE_NAME
+              value: "driver"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://jaeger:4317"
             - name: RABBITMQ_USERNAME
               valueFrom:
                 secretKeyRef:

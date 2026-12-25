@@ -79,11 +79,16 @@ func (c *Client) DeclareQueue(name string) (amqp.Queue, error) {
 	return queue, nil
 }
 
-func (c *Client) Publish(ctx context.Context, queueName string, body []byte) error {
+// Publish sends the trace context from ctx in the message headers.
+func (c *Client) Publish(ctx context.Context, queueName string, body []byte) (err error) {
+	span, headers := startPublish(ctx, queueName)
+	defer func() { endSpan(span, err) }()
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	err := c.channel.PublishWithContext(ctx, "", queueName, false, false, amqp.Publishing{
+	err = c.channel.PublishWithContext(ctx, "", queueName, false, false, amqp.Publishing{
+		Headers:      headers,
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
 		Body:         body,
@@ -95,7 +100,9 @@ func (c *Client) Publish(ctx context.Context, queueName string, body []byte) err
 	return nil
 }
 
-func (c *Client) Consume(queueName string, handler func(*Delivery) error) error {
+// Consume calls handler for each message. The handler's context continues the
+// trace of the service that published the message.
+func (c *Client) Consume(queueName string, handler func(context.Context, *Delivery) error) error {
 	c.mu.Lock()
 	channel := c.channel
 	c.mu.Unlock()
@@ -110,7 +117,10 @@ func (c *Client) Consume(queueName string, handler func(*Delivery) error) error 
 			Delivery: delivery,
 			channel:  channel,
 		}
-		if err := handler(&message); err != nil {
+		ctx, span := startProcess(delivery.Headers, queueName)
+		err := handler(ctx, &message)
+		endSpan(span, err)
+		if err != nil {
 			if outcomeErr := message.Nack(true); outcomeErr != nil {
 				return fmt.Errorf("nack RabbitMQ delivery: %w", outcomeErr)
 			}

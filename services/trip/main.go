@@ -18,6 +18,10 @@ import (
 
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
 	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
+	"github.com/ratuhin1122/RideShare/shared/tracing"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -236,7 +240,7 @@ func tripJSON(trip *tripv1.Trip) map[string]any {
 
 // handlePaymentSucceeded marks the trip paid and publishes "trip.paid". An error
 // means MongoDB or the publish failed, so the message should be tried again.
-func (s *tripServer) handlePaymentSucceeded(body []byte, publish func(body []byte) error) error {
+func (s *tripServer) handlePaymentSucceeded(ctx context.Context, body []byte, publish func(body []byte) error) error {
 	var event struct {
 		TripID string `json:"tripId"`
 	}
@@ -245,7 +249,6 @@ func (s *tripServer) handlePaymentSucceeded(body []byte, publish func(body []byt
 		return nil
 	}
 
-	ctx := context.Background()
 	trip, err := s.store.GetTrip(ctx, event.TripID)
 	if errors.Is(err, errNotFound) {
 		log.Printf("payment.succeeded for unknown trip %q", event.TripID)
@@ -283,9 +286,9 @@ func (s *tripServer) consumePayments(client *rabbitmq.Client) {
 			return
 		}
 	}
-	err := client.Consume("payment.succeeded", func(delivery *rabbitmq.Delivery) error {
-		return s.handlePaymentSucceeded(delivery.Delivery.Body, func(body []byte) error {
-			return client.Publish(context.Background(), "trip.paid", body)
+	err := client.Consume("payment.succeeded", func(ctx context.Context, delivery *rabbitmq.Delivery) error {
+		return s.handlePaymentSucceeded(ctx, delivery.Delivery.Body, func(body []byte) error {
+			return client.Publish(ctx, "trip.paid", body)
 		})
 	})
 	log.Printf("payment.succeeded consumer stopped: %v", err)
@@ -461,9 +464,15 @@ func main() {
 		log.Fatal(err)
 	}
 
-	grpcServer := grpc.NewServer()
+	if err := tracing.Setup(context.Background()); err != nil {
+		log.Printf("tracing disabled: %v", err)
+	}
+	grpcServer := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler()))
 	server := newTripServer(osrmBaseURL, &http.Client{
 		Timeout: 10 * time.Second,
+		// OSRM is a public server, so it gets a span but no trace headers.
+		Transport: otelhttp.NewTransport(http.DefaultTransport,
+			otelhttp.WithPropagators(propagation.NewCompositeTextMapPropagator())),
 	}, mongoStore)
 
 	rabbitClient, err := rabbitmq.Dial(rabbitURL)

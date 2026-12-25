@@ -17,11 +17,15 @@ if err := client.Publish(ctx, "ride.events", []byte(`{"type":"ride.preview"}`));
     log.Fatal(err)
 }
 
-err = client.Consume("ride.events", func(delivery *rabbitmq.Delivery) error {
+err = client.Consume("ride.events", func(ctx context.Context, delivery *rabbitmq.Delivery) error {
     // Process delivery.Delivery.Body.
     return delivery.Ack()
 })
 ```
+
+`Publish` puts the OpenTelemetry trace context from `ctx` in the message headers,
+and the `ctx` given to a `Consume` handler continues that trace. Pass it on to
+further calls.
 
 `Consume` nacks and requeues deliveries when the handler returns an error.
 Call `Ack`, `Nack`, or `Reject` explicitly for custom acknowledgement behavior.

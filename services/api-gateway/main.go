@@ -14,6 +14,7 @@ import (
 	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
 	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
+	"github.com/ratuhin1122/RideShare/shared/tracing"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -96,7 +97,7 @@ func main() {
 		driverAddress = defaultDriverAddress
 	}
 
-	if err := setupTracing(context.Background()); err != nil {
+	if err := tracing.Setup(context.Background()); err != nil {
 		log.Printf("tracing disabled: %v", err)
 	}
 

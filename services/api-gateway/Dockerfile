@@ -11,6 +11,7 @@ COPY services/trip/go.mod services/trip/go.sum /trip/
 COPY services/trip/gen /trip/gen
 COPY shared/go.mod shared/go.sum /shared/
 COPY shared/messaging/rabbitmq /shared/messaging/rabbitmq
+COPY shared/tracing /shared/tracing
 COPY services/driver/go.mod services/driver/go.sum /driver/
 COPY services/driver/gen /driver/gen
 ENV GOCACHE=/tmp/go-cache
@@ -33,6 +34,7 @@ COPY services/trip/go.mod services/trip/go.sum /trip/
 COPY services/trip/gen /trip/gen
 COPY shared/go.mod shared/go.sum /shared/
 COPY shared/messaging/rabbitmq /shared/messaging/rabbitmq
+COPY shared/tracing /shared/tracing
 COPY services/driver/go.mod services/driver/go.sum /driver/
 COPY services/driver/gen /driver/gen
 RUN go mod download

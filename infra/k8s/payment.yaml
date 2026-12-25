@@ -30,6 +30,10 @@ spec:
           env:
             - name: PAYMENT_LISTEN_ADDRESS
               value: ":8082"
+            - name: OTEL_SERVICE_NAME
+              value: "payment"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://jaeger:4317"
             - name: RABBITMQ_USERNAME
               valueFrom:
                 secretKeyRef:

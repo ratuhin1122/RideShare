@@ -36,7 +36,7 @@ func TestPublishAndConsumeWithAcknowledgements(t *testing.T) {
 
 	consumed := make(chan []byte, 1)
 	go func() {
-		_ = client.Consume(queueName, func(delivery *Delivery) error {
+		_ = client.Consume(queueName, func(_ context.Context, delivery *Delivery) error {
 			consumed <- delivery.Delivery.Body
 			return delivery.Ack()
 		})
