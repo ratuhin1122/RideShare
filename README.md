@@ -43,6 +43,10 @@ restarts. Tilt forwards it on port `27017`; development credentials are in the
 `mongodb-credentials` Kubernetes Secret. To erase the data, delete the
 `mongodb` StatefulSet and then the `data-mongodb-0` PersistentVolumeClaim.
 
+Jaeger shows the API gateway's OpenTelemetry traces at
+`http://localhost:16686`. Traces are kept in memory and cleared when Jaeger
+restarts.
+
 The shared Go package in `shared/messaging/rabbitmq` provides queue declaration,
 publishing, consuming, and acknowledgement helpers.
 

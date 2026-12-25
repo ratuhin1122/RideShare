@@ -47,6 +47,12 @@ WebSocket endpoints:
 
 Disconnecting a driver closes its in-memory registration.
 
+## Tracing
+
+With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the gateway sends OpenTelemetry traces
+for HTTP requests and its gRPC calls. Health checks, CORS preflights and
+WebSocket connections are not traced.
+
 ## Stripe webhook
 
 `POST /webhook/stripe` verifies Stripe's signature and publishes

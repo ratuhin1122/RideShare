@@ -22,6 +22,7 @@ docker_build(
         sync("services/api-gateway/main.go", "/src/main.go"),
         sync("services/api-gateway/websocket.go", "/src/websocket.go"),
         sync("services/api-gateway/webhook.go", "/src/webhook.go"),
+        sync("services/api-gateway/tracing.go", "/src/tracing.go"),
         sync("services/trip/gen", "/trip/gen"),
         sync("services/driver/gen", "/driver/gen"),
         run(
@@ -108,6 +109,7 @@ docker_build(
 k8s_yaml([
     "infra/k8s/api-gateway.yaml",
     "infra/k8s/driver.yaml",
+    "infra/k8s/jaeger.yaml",
     "infra/k8s/mongodb.yaml",
     "infra/k8s/payment.yaml",
     "infra/k8s/rabbitmq.yaml",
@@ -117,6 +119,7 @@ k8s_yaml([
 
 k8s_resource("api-gateway", port_forwards=8081)
 k8s_resource("driver", port_forwards=50052)
+k8s_resource("jaeger", port_forwards=16686)
 k8s_resource("mongodb", port_forwards=27017)
 k8s_resource("payment", port_forwards=8082)
 k8s_resource("rabbitmq", port_forwards=[

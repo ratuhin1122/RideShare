@@ -5,6 +5,7 @@ COPY services/api-gateway/go.mod services/api-gateway/go.sum ./
 COPY services/api-gateway/main.go ./
 COPY services/api-gateway/websocket.go ./
 COPY services/api-gateway/webhook.go ./
+COPY services/api-gateway/tracing.go ./
 COPY services/api-gateway/dev-entrypoint.sh /dev-entrypoint.sh
 COPY services/trip/go.mod services/trip/go.sum /trip/
 COPY services/trip/gen /trip/gen
@@ -27,6 +28,7 @@ COPY services/api-gateway/go.mod services/api-gateway/go.sum ./
 COPY services/api-gateway/main.go ./
 COPY services/api-gateway/websocket.go ./
 COPY services/api-gateway/webhook.go ./
+COPY services/api-gateway/tracing.go ./
 COPY services/trip/go.mod services/trip/go.sum /trip/
 COPY services/trip/gen /trip/gen
 COPY shared/go.mod shared/go.sum /shared/

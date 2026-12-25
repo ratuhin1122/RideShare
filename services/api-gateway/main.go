@@ -14,6 +14,7 @@ import (
 	"github.com/ratuhin1122/RideShare/services/driver/gen/driverv1"
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
 	rabbitmq "github.com/ratuhin1122/RideShare/shared/messaging/rabbitmq"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -95,9 +96,14 @@ func main() {
 		driverAddress = defaultDriverAddress
 	}
 
+	if err := setupTracing(context.Background()); err != nil {
+		log.Printf("tracing disabled: %v", err)
+	}
+
 	tripConnection, err := grpc.NewClient(
 		tripAddress,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	)
 	if err != nil {
 		log.Fatalf("create trip gRPC client: %v", err)
@@ -107,6 +113,7 @@ func main() {
 	driverConnection, err := grpc.NewClient(
 		driverAddress,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	)
 	if err != nil {
 		log.Fatalf("create driver gRPC client: %v", err)
@@ -142,13 +149,13 @@ func main() {
 
 	server := &http.Server{
 		Addr: listenAddress,
-		Handler: newHandlerWithServicesAndRabbit(
+		Handler: traceHTTP(newHandlerWithServicesAndRabbit(
 			frontendOrigin,
 			tripv1.NewTripServiceClient(tripConnection),
 			driverv1.NewDriverServiceClient(driverConnection),
 			rabbitClient,
 			strings.TrimSpace(os.Getenv("STRIPE_WEBHOOK_SECRET")),
-		),
+		)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

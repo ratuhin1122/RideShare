@@ -49,6 +49,11 @@ spec:
                   name: stripe-credentials
                   key: webhook-secret
                   optional: true
+            - name: OTEL_SERVICE_NAME
+              value: "api-gateway"
+            # http:// means no TLS; Jaeger is only reachable inside the cluster.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://jaeger:4317"
           ports:
             - name: http
               containerPort: 8081
