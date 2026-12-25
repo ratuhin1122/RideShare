@@ -2,6 +2,10 @@
 
 An Uber-like ride-sharing learning application built with Next.js, Go microservices, and local Kubernetes.
 
+## Demo
+
+![RideShare demo: booking, accepting and paying for a ride](web/public/videos/demo.gif)
+
 ## Tech Stack
 
 - **Frontend:** Next.js, TypeScript, Leaflet

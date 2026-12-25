@@ -15,6 +15,7 @@ interface RideMapProps {
   enableDestinationSelection?: boolean;
   route?: Array<{ latitude: number; longitude: number }> | null;
   destination?: [number, number] | null;
+  riderPickup?: [number, number] | null;
   onDestinationPin?: (pickup: [number, number], destination: [number, number]) => void;
 }
 
@@ -23,12 +24,14 @@ export function RideMap({
   enableDestinationSelection = false,
   route = null,
   destination = null,
+  riderPickup = null,
   onDestinationPin,
 }: RideMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // State, not a ref, so a restored trip is drawn once the map has loaded.
   const [readyMap, setReadyMap] = useState<import("leaflet").Map | null>(null);
   const routeLayerRef = useRef<import("leaflet").Polyline | null>(null);
+  const riderPickupShownRef = useRef(false);
   const pickupRef = useRef<[number, number]>(SYLHET_CENTER);
   const destinationCallbackRef = useRef(onDestinationPin);
   const [status, setStatus] = useState<LocationStatus>("locating");
@@ -36,6 +39,11 @@ export function RideMap({
   useEffect(() => {
     destinationCallbackRef.current = onDestinationPin;
   }, [onDestinationPin]);
+
+  // On the driver page this marker is the driver, not the rider's pickup.
+  const ownMarkerLabel = enableDestinationSelection
+    ? "Pickup location"
+    : "Your location";
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +75,7 @@ export function RideMap({
         fillOpacity: 1,
       })
         .addTo(initializedMap)
-        .bindPopup("Pickup location (Sylhet fallback)");
+        .bindPopup(`${ownMarkerLabel} (Sylhet fallback)`);
 
       if (enableDestinationSelection) {
         initializedMap.on("click", (event) => {
@@ -93,11 +101,11 @@ export function RideMap({
             position.coords.longitude,
           ];
           pickupRef.current = coords;
-          // Keep a restored route in view instead of jumping to the rider.
-          if (!routeLayerRef.current) {
+          // Keep a route or the rider's pickup in view instead of jumping away.
+          if (!routeLayerRef.current && !riderPickupShownRef.current) {
             initializedMap.setView(coords, USER_ZOOM);
           }
-          marker.setLatLng(coords).setPopupContent("Pickup location");
+          marker.setLatLng(coords).setPopupContent(ownMarkerLabel);
           setStatus("browser");
         },
         () => {
@@ -121,7 +129,7 @@ export function RideMap({
       setReadyMap(null);
       routeLayerRef.current = null;
     };
-  }, [enableDestinationSelection]);
+  }, [enableDestinationSelection, ownMarkerLabel]);
 
   useEffect(() => {
     let cancelled = false;
@@ -143,8 +151,11 @@ export function RideMap({
         fillOpacity: 1,
       })
         .addTo(readyMap)
-        .bindPopup("Destination")
-        .openPopup();
+        .bindPopup("Destination");
+      // Only one popup can be open, and the driver needs the pickup first.
+      if (!riderPickup) {
+        marker.openPopup();
+      }
     }
 
     void drawDestination();
@@ -152,7 +163,41 @@ export function RideMap({
       cancelled = true;
       marker?.remove();
     };
-  }, [destination, readyMap]);
+  }, [destination, readyMap, riderPickup]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let marker: import("leaflet").CircleMarker | null = null;
+
+    async function drawRiderPickup() {
+      if (!readyMap || !riderPickup) {
+        return;
+      }
+      const L = (await import("leaflet")).default;
+      if (cancelled) {
+        return;
+      }
+      riderPickupShownRef.current = true;
+      readyMap.setView(riderPickup, USER_ZOOM);
+      marker = L.circleMarker(riderPickup, {
+        radius: 10,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#f59e0b",
+        fillOpacity: 1,
+      })
+        .addTo(readyMap)
+        .bindPopup("Rider pickup")
+        .openPopup();
+    }
+
+    void drawRiderPickup();
+    return () => {
+      cancelled = true;
+      riderPickupShownRef.current = false;
+      marker?.remove();
+    };
+  }, [riderPickup, readyMap]);
 
   useEffect(() => {
     let cancelled = false;

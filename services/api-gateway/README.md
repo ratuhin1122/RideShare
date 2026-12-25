@@ -59,18 +59,19 @@ WebSocket connections are not traced.
 `payment.succeeded` to RabbitMQ once per paid Checkout Session. Handled sessions
 are remembered in memory, so a gateway restart forgets them.
 
-Stripe cannot reach `localhost`, so forward events with the Stripe CLI and keep
-it running (`stripe login` first):
+Stripe cannot reach a local cluster, so the `stripe-cli` pod forwards its events
+to the gateway. It uses the test key in `stripe-credentials`, so you do not need
+to install the Stripe CLI or log in:
 
 ```powershell
-stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded --forward-to localhost:8081/webhook/stripe
+kubectl --context docker-desktop apply -f infra/k8s/stripe-cli.yaml
 ```
 
 Store its signing secret in the existing `stripe-credentials` Secret once, then
 restart the gateway:
 
 ```powershell
-$secret = stripe listen --print-secret
+$secret = kubectl --context docker-desktop exec deploy/stripe-cli -- stripe listen --print-secret
 kubectl --context docker-desktop patch secret stripe-credentials -p "stringData: {webhook-secret: $secret}"
 kubectl --context docker-desktop rollout restart deploy/api-gateway
 ```

@@ -1,0 +1,61 @@
+# Forwards Stripe test payments to the gateway, because Stripe cannot reach a
+# local cluster. It uses the test key from the stripe-credentials Secret.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stripe-cli
+  labels:
+    app: stripe-cli
+spec:
+  replicas: 1
+  # Two running copies would deliver every event twice.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: stripe-cli
+  template:
+    metadata:
+      labels:
+        app: stripe-cli
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stripe-cli
+          image: stripe/stripe-cli:v1.57.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - listen
+            - --events
+            - checkout.session.completed,checkout.session.async_payment_succeeded
+            - --forward-to
+            - http://api-gateway:8081/webhook/stripe
+          env:
+            - name: STRIPE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: stripe-credentials
+                  key: secret-key
+            # The CLI writes its config here.
+            - name: HOME
+              value: /tmp
+            - name: XDG_CONFIG_HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

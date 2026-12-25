@@ -28,6 +28,10 @@ interface MapPageShellProps {
   showRiderPanel?: boolean;
 }
 
+function toLatLng(point?: PaidTrip["pickup"]): [number, number] | null {
+  return point ? [point.latitude, point.longitude] : null;
+}
+
 export function MapPageShell({
   role,
   title,
@@ -86,6 +90,19 @@ export function MapPageShell({
   } else if (lastMessage?.type === "trip.request" && paidMessage) {
     setPaidMessage(null);
   }
+  const paidTrip =
+    showDriverPanel && typeof paidMessage?.trip === "object"
+      ? (paidMessage.trip as PaidTrip)
+      : null;
+  // Memoized because a new array makes the map redraw its markers.
+  const paidPickup = useMemo(
+    () => toLatLng(paidTrip?.pickup),
+    [paidTrip],
+  );
+  const paidDestination = useMemo(
+    () => toLatLng(paidTrip?.destination),
+    [paidTrip],
+  );
   const riderPaid =
     createdTripID !== null && paidMessage?.tripId === createdTripID;
   const livePaymentCheckout =
@@ -350,11 +367,7 @@ export function MapPageShell({
                   ? lastMessage
                   : null
               }
-              paidTrip={
-                typeof paidMessage?.trip === "object"
-                  ? (paidMessage.trip as PaidTrip)
-                  : null
-              }
+              paidTrip={paidTrip}
               onAnswer={answerTrip}
             />
           )}
@@ -384,7 +397,8 @@ export function MapPageShell({
           <RideMap
             enableDestinationSelection={enableDestinationSelection}
             route={showRiderPanel ? preview?.route : null}
-            destination={showRiderPanel ? selectedDestination : null}
+            destination={showRiderPanel ? selectedDestination : paidDestination}
+            riderPickup={paidPickup}
             onDestinationPin={showRiderPanel ? previewTrip : undefined}
           />
         </div>

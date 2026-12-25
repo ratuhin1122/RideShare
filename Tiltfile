@@ -113,6 +113,7 @@ k8s_yaml([
     "infra/k8s/mongodb.yaml",
     "infra/k8s/payment.yaml",
     "infra/k8s/rabbitmq.yaml",
+    "infra/k8s/stripe-cli.yaml",
     "infra/k8s/trip.yaml",
     "infra/k8s/web.yaml",
 ])

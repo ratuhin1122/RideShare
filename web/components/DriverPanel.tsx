@@ -116,7 +116,7 @@ export function DriverPanel({
         </p>
         <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
-          Waiting for a rider
+          {paidTrip ? "Rider ready for pickup" : "Waiting for a rider"}
         </p>
       </div>
 
@@ -127,6 +127,9 @@ export function DriverPanel({
         >
           <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
             All set
+          </p>
+          <p className={`${design.typography.bodySm} mt-1 text-[var(--text-primary)]`}>
+            Payment received. The rider is ready to ride. Their pickup is on the map.
           </p>
           <dl className="mt-3 flex flex-col gap-2">
             {[
