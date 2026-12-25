@@ -14,6 +14,7 @@ interface RideMapProps {
   className?: string;
   enableDestinationSelection?: boolean;
   route?: Array<{ latitude: number; longitude: number }> | null;
+  destination?: [number, number] | null;
   onDestinationPin?: (pickup: [number, number], destination: [number, number]) => void;
 }
 
@@ -21,10 +22,12 @@ export function RideMap({
   className = "h-[460px] sm:h-[540px]",
   enableDestinationSelection = false,
   route = null,
+  destination = null,
   onDestinationPin,
 }: RideMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<import("leaflet").Map | null>(null);
+  // State, not a ref, so a restored trip is drawn once the map has loaded.
+  const [readyMap, setReadyMap] = useState<import("leaflet").Map | null>(null);
   const routeLayerRef = useRef<import("leaflet").Polyline | null>(null);
   const pickupRef = useRef<[number, number]>(SYLHET_CENTER);
   const destinationCallbackRef = useRef(onDestinationPin);
@@ -37,7 +40,6 @@ export function RideMap({
   useEffect(() => {
     let cancelled = false;
     let map: import("leaflet").Map | null = null;
-    let destinationMarker: import("leaflet").CircleMarker | null = null;
 
     async function initMap() {
       const L = (await import("leaflet")).default;
@@ -50,7 +52,6 @@ export function RideMap({
         DEFAULT_ZOOM,
       );
       map = initializedMap;
-      mapRef.current = initializedMap;
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution:
@@ -71,23 +72,11 @@ export function RideMap({
       if (enableDestinationSelection) {
         initializedMap.on("click", (event) => {
           const destination: [number, number] = [event.latlng.lat, event.latlng.lng];
-          if (destinationMarker) {
-            destinationMarker.setLatLng(event.latlng).openPopup();
-          } else {
-            destinationMarker = L.circleMarker(event.latlng, {
-              radius: 8,
-              color: "#ffffff",
-              weight: 3,
-              fillColor: "#3b82f6",
-              fillOpacity: 1,
-            })
-              .addTo(initializedMap)
-              .bindPopup("Destination")
-              .openPopup();
-          }
           destinationCallbackRef.current?.(pickupRef.current, destination);
         });
       }
+
+      setReadyMap(initializedMap);
 
       if (!("geolocation" in navigator)) {
         setStatus("fallback");
@@ -104,7 +93,10 @@ export function RideMap({
             position.coords.longitude,
           ];
           pickupRef.current = coords;
-          initializedMap.setView(coords, USER_ZOOM);
+          // Keep a restored route in view instead of jumping to the rider.
+          if (!routeLayerRef.current) {
+            initializedMap.setView(coords, USER_ZOOM);
+          }
           marker.setLatLng(coords).setPopupContent("Pickup location");
           setStatus("browser");
         },
@@ -126,20 +118,51 @@ export function RideMap({
     return () => {
       cancelled = true;
       map?.remove();
-      mapRef.current = null;
+      setReadyMap(null);
       routeLayerRef.current = null;
     };
   }, [enableDestinationSelection]);
 
   useEffect(() => {
     let cancelled = false;
+    let marker: import("leaflet").CircleMarker | null = null;
 
-    async function drawRoute() {
-      if (!mapRef.current) {
+    async function drawDestination() {
+      if (!readyMap || !destination) {
         return;
       }
       const L = (await import("leaflet")).default;
-      if (cancelled || !mapRef.current) {
+      if (cancelled) {
+        return;
+      }
+      marker = L.circleMarker(destination, {
+        radius: 8,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#3b82f6",
+        fillOpacity: 1,
+      })
+        .addTo(readyMap)
+        .bindPopup("Destination")
+        .openPopup();
+    }
+
+    void drawDestination();
+    return () => {
+      cancelled = true;
+      marker?.remove();
+    };
+  }, [destination, readyMap]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function drawRoute() {
+      if (!readyMap) {
+        return;
+      }
+      const L = (await import("leaflet")).default;
+      if (cancelled) {
         return;
       }
 
@@ -159,8 +182,8 @@ export function RideMap({
         color: "#10b981",
         weight: 5,
         opacity: 0.9,
-      }).addTo(mapRef.current);
-      mapRef.current.fitBounds(routeLayerRef.current.getBounds(), {
+      }).addTo(readyMap);
+      readyMap.fitBounds(routeLayerRef.current.getBounds(), {
         padding: [32, 32],
         maxZoom: 15,
       });
@@ -170,7 +193,7 @@ export function RideMap({
     return () => {
       cancelled = true;
     };
-  }, [route]);
+  }, [route, readyMap]);
 
   const statusLabel =
     status === "browser"

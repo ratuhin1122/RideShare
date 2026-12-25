@@ -369,6 +369,7 @@ export function MapPageShell({
           <RideMap
             enableDestinationSelection={enableDestinationSelection}
             route={showRiderPanel ? preview?.route : null}
+            destination={showRiderPanel ? selectedDestination : null}
             onDestinationPin={showRiderPanel ? previewTrip : undefined}
           />
         </div>
