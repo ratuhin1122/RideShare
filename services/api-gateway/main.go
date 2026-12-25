@@ -131,7 +131,7 @@ func main() {
 		rabbitClient = nil
 	} else {
 		defer rabbitClient.Close()
-		for _, queue := range []string{"trip.accepted", paymentSucceededQueue} {
+		for _, queue := range []string{"trip.accepted", paymentSucceededQueue, "trip.paid"} {
 			if _, err := rabbitClient.DeclareQueue(queue); err != nil {
 				log.Printf("declare %s queue: %v", queue, err)
 				rabbitClient = nil
@@ -461,6 +461,9 @@ func newHandlerWithServicesAndRabbit(
 		publishPayment = func(ctx context.Context, body []byte) error {
 			return rabbitClient.Publish(ctx, paymentSucceededQueue, body)
 		}
+	}
+	if rabbitClient != nil {
+		go websocketHub.consumeTripPaid()
 	}
 	mux.Handle("/webhook/stripe", newStripeWebhook(stripeWebhookSecret, publishPayment))
 

@@ -36,6 +36,7 @@ type websocketHub struct {
 	tripAnswers    map[string]map[string]string
 	acceptedTrips  map[string]string
 	offerTimers    map[string]*time.Timer
+	heldMessages   map[string]map[string]any // "role:id" -> message for a disconnected user
 	offerTimeout   time.Duration
 	driverClient   driverServiceClient
 	frontendOrigin string
@@ -97,6 +98,7 @@ func newWebsocketHub(frontendOrigin string, driverClient driverServiceClient) *w
 		tripAnswers:    make(map[string]map[string]string),
 		acceptedTrips:  make(map[string]string),
 		offerTimers:    make(map[string]*time.Timer),
+		heldMessages:   make(map[string]map[string]any),
 		offerTimeout:   15 * time.Second,
 		driverClient:   driverClient,
 		frontendOrigin: frontendOrigin,
@@ -117,8 +119,9 @@ func (hub *websocketHub) handleRider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	riderID := strings.TrimSpace(r.URL.Query().Get("id"))
 	hub.mu.Lock()
-	hub.riderIDs[connection] = strings.TrimSpace(r.URL.Query().Get("id"))
+	hub.riderIDs[connection] = riderID
 	hub.mu.Unlock()
 	defer func() {
 		hub.mu.Lock()
@@ -127,7 +130,8 @@ func (hub *websocketHub) handleRider(w http.ResponseWriter, r *http.Request) {
 		connection.Close()
 	}()
 
-	_ = connection.WriteJSON(map[string]string{"type": "connected", "role": "rider"})
+	hub.writeJSON(connection, map[string]any{"type": "connected", "role": "rider"})
+	hub.sendHeldMessage(connection, "rider:"+riderID)
 	connection.SetReadLimit(64 * 1024)
 
 	for {
@@ -192,6 +196,7 @@ func (hub *websocketHub) handleDriver(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	hub.writeJSON(connection, map[string]any{"type": "registered", "driver": driverJSON(driver)})
+	hub.sendHeldMessage(connection, "driver:"+driver.Id)
 	connection.SetReadLimit(64 * 1024)
 
 	for {
@@ -327,6 +332,59 @@ func (hub *websocketHub) sendToRider(riderID string, message map[string]any) {
 		if registeredRiderID == riderID {
 			_ = connection.WriteJSON(message)
 		}
+	}
+}
+
+func (hub *websocketHub) consumeTripPaid() {
+	err := hub.rabbitClient.Consume("trip.paid", func(delivery *rabbitmq.Delivery) error {
+		var event struct {
+			Trip map[string]any `json:"trip"`
+		}
+		if err := json.Unmarshal(delivery.Delivery.Body, &event); err != nil {
+			log.Printf("invalid trip.paid event: %v", err)
+			return nil
+		}
+		hub.notifyTripPaid(event.Trip)
+		return nil
+	})
+	log.Printf("trip.paid consumer stopped: %v", err)
+}
+
+// notifyTripPaid tells the rider and the driver who accepted the trip.
+func (hub *websocketHub) notifyTripPaid(trip map[string]any) {
+	tripID, _ := trip["id"].(string)
+	message := map[string]any{"type": "payment.succeeded", "tripId": tripID, "trip": trip}
+
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	hub.sendOrHold(hub.riderIDs, "rider", tripRiderID(trip), message)
+	if driverID := hub.acceptedTrips[tripID]; driverID != "" {
+		hub.sendOrHold(hub.driverSockets, "driver", driverID, message)
+	} else {
+		log.Printf("trip.paid: no known driver for trip %q", tripID)
+	}
+}
+
+// sendOrHold keeps the message when the user is not connected. That is normal
+// for a rider, whose tab is on Stripe's page while paying. The caller must hold
+// the hub lock.
+func (hub *websocketHub) sendOrHold(sockets map[*websocket.Conn]string, role, userID string, message map[string]any) {
+	sent := false
+	for connection, connectedID := range sockets {
+		if connectedID == userID && connection.WriteJSON(message) == nil {
+			sent = true
+		}
+	}
+	if !sent {
+		hub.heldMessages[role+":"+userID] = message
+	}
+}
+
+func (hub *websocketHub) sendHeldMessage(connection *websocket.Conn, key string) {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if message, held := hub.heldMessages[key]; held && connection.WriteJSON(message) == nil {
+		delete(hub.heldMessages, key)
 	}
 }
 

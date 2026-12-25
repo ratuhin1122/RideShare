@@ -30,7 +30,7 @@ interface RiderPanelProps {
   paymentStatus?: "success" | "cancel";
 }
 
-function formatFare(fareMinorUnits: number, currencyCode: string) {
+export function formatFare(fareMinorUnits: number, currencyCode: string) {
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",

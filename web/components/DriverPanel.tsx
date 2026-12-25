@@ -1,17 +1,39 @@
 import { design } from "@/config/design";
 import { useState } from "react";
+import { formatFare } from "@/components/RiderPanel";
+
+interface Point {
+  latitude: number;
+  longitude: number;
+}
+
+export interface PaidTrip {
+  id: string;
+  riderId: string;
+  vehicleType: string;
+  fareMinorUnits: number;
+  currencyCode: string;
+  pickup: Point;
+  destination: Point;
+}
 
 interface DriverPanelProps {
   carType?: string;
   onCarTypeChange?: (carType: string) => void;
   tripRequest?: Record<string, unknown> | null;
+  paidTrip?: PaidTrip | null;
   onAnswer?: (tripId: string, answer: "ACCEPT" | "DECLINE") => void;
+}
+
+function formatPoint(point: Point) {
+  return `${point.latitude.toFixed(4)}, ${point.longitude.toFixed(4)}`;
 }
 
 export function DriverPanel({
   carType = "SEDAN",
   onCarTypeChange,
   tripRequest,
+  paidTrip,
   onAnswer,
 }: DriverPanelProps) {
   const [answeredTripId, setAnsweredTripId] = useState<string | null>(null);
@@ -97,6 +119,36 @@ export function DriverPanel({
           Waiting for a rider
         </p>
       </div>
+
+      {paidTrip && (
+        <div
+          className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"
+          role="status"
+        >
+          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+            All set
+          </p>
+          <dl className="mt-3 flex flex-col gap-2">
+            {[
+              ["Trip ID", paidTrip.id],
+              ["Rider ID", paidTrip.riderId],
+              ["Vehicle", paidTrip.vehicleType],
+              ["Fare paid", formatFare(paidTrip.fareMinorUnits, paidTrip.currencyCode)],
+              ["Pickup", formatPoint(paidTrip.pickup)],
+              ["Destination", formatPoint(paidTrip.destination)],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className={`${design.typography.caption} text-[var(--text-muted)]`}>
+                  {label}
+                </dt>
+                <dd className="break-all text-sm font-medium text-[var(--text-primary)]">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
 
       {trip && (
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">

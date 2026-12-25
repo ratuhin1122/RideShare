@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -179,5 +180,44 @@ func TestPreviewTripHandlesOSRMFailure(t *testing.T) {
 
 	if status.Code(err) != codes.Unavailable {
 		t.Fatalf("status = %v, want Unavailable", status.Code(err))
+	}
+}
+
+func TestPaymentSucceededMarksTripPaidOnce(t *testing.T) {
+	server := newTripServer("http://osrm.test", nil)
+	server.trips["trip-1"] = &tripv1.Trip{
+		Id:          "trip-1",
+		RiderId:     "rider-1",
+		Pickup:      &tripv1.GeoPoint{},
+		Destination: &tripv1.GeoPoint{},
+		Status:      "CREATED",
+	}
+	published := 0
+	publishErr := errors.New("RabbitMQ is down")
+	publish := func([]byte) error {
+		if publishErr == nil {
+			published++
+		}
+		return publishErr
+	}
+	body := []byte(`{"event":"payment.succeeded","tripId":"trip-1"}`)
+
+	if err := server.handlePaymentSucceeded(body, publish); err == nil {
+		t.Fatal("publish failure was not returned, so the message would be lost")
+	}
+	publishErr = nil
+	for i := 0; i < 2; i++ {
+		if err := server.handlePaymentSucceeded(body, publish); err != nil {
+			t.Fatalf("handlePaymentSucceeded returned error: %v", err)
+		}
+	}
+	if status := server.trips["trip-1"].Status; status != "PAID" {
+		t.Fatalf("status = %q, want PAID", status)
+	}
+	if published != 1 {
+		t.Fatalf("published %d trip.paid events, want 1", published)
+	}
+	if err := server.handlePaymentSucceeded([]byte(`{"tripId":"unknown"}`), publish); err != nil {
+		t.Fatalf("unknown trip must be dropped, got %v", err)
 	}
 }

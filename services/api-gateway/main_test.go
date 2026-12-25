@@ -603,3 +603,52 @@ func TestDeclineThenTimeoutOffersNextDriver(t *testing.T) {
 		t.Fatalf("other rider received %+v", unexpected)
 	}
 }
+
+func TestTripPaidReachesDriverAndReturningRider(t *testing.T) {
+	hub := newWebsocketHub(defaultFrontendOrigin, &fakeDriverClient{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws/rider", hub.handleRider)
+	mux.HandleFunc("/ws/driver", hub.handleDriver)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	baseURL := "ws" + strings.TrimPrefix(server.URL, "http")
+
+	connect := func(path string) *websocket.Conn {
+		t.Helper()
+		connection, _, err := websocket.DefaultDialer.Dial(baseURL+path, nil)
+		if err != nil {
+			t.Fatalf("dial %s: %v", path, err)
+		}
+		_ = connection.SetReadDeadline(time.Now().Add(5 * time.Second))
+		var greeting map[string]any
+		if err := connection.ReadJSON(&greeting); err != nil {
+			t.Fatalf("read greeting: %v", err)
+		}
+		return connection
+	}
+	expectPaid := func(connection *websocket.Conn) {
+		t.Helper()
+		var message map[string]any
+		if err := connection.ReadJSON(&message); err != nil {
+			t.Fatalf("read paid message: %v", err)
+		}
+		trip, _ := message["trip"].(map[string]any)
+		if message["type"] != "payment.succeeded" || message["tripId"] != "trip-1" || trip["riderId"] != "rider-1" {
+			t.Fatalf("message = %+v", message)
+		}
+	}
+
+	driver := connect("/ws/driver?id=driver-1&carType=SEDAN")
+	defer driver.Close()
+	hub.mu.Lock()
+	hub.acceptedTrips["trip-1"] = "driver-1"
+	hub.mu.Unlock()
+
+	// The rider is on Stripe's page, so only the driver is connected.
+	hub.notifyTripPaid(map[string]any{"id": "trip-1", "riderId": "rider-1"})
+	expectPaid(driver)
+
+	rider := connect("/ws/rider?id=rider-1")
+	defer rider.Close()
+	expectPaid(rider)
+}

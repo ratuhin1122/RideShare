@@ -26,6 +26,7 @@ import (
 const (
 	defaultListenAddress = ":50051"
 	defaultOSRMBaseURL   = "https://router.project-osrm.org"
+	statusPaid           = "PAID"
 )
 
 type osrmResponse struct {
@@ -261,17 +262,7 @@ func (s *tripServer) CreateTrip(ctx context.Context, req *tripv1.CreateTripReque
 	if s.rabbitClient != nil {
 		event := map[string]any{
 			"event": "trip.created",
-			"trip": map[string]any{
-				"id":             trip.Id,
-				"riderId":        trip.RiderId,
-				"fareId":         trip.FareId,
-				"vehicleType":    fmtVehicleType(trip.VehicleType),
-				"fareMinorUnits": trip.FareMinorUnits,
-				"currencyCode":   trip.CurrencyCode,
-				"status":         trip.Status,
-				"pickup":         map[string]float64{"latitude": trip.Pickup.Latitude, "longitude": trip.Pickup.Longitude},
-				"destination":    map[string]float64{"latitude": trip.Destination.Latitude, "longitude": trip.Destination.Longitude},
-			},
+			"trip":  tripJSON(trip),
 		}
 		body, err := json.Marshal(event)
 		if err != nil {
@@ -283,6 +274,71 @@ func (s *tripServer) CreateTrip(ctx context.Context, req *tripv1.CreateTripReque
 	}
 
 	return cloneTrip(trip), nil
+}
+
+func tripJSON(trip *tripv1.Trip) map[string]any {
+	return map[string]any{
+		"id":             trip.Id,
+		"riderId":        trip.RiderId,
+		"fareId":         trip.FareId,
+		"vehicleType":    fmtVehicleType(trip.VehicleType),
+		"fareMinorUnits": trip.FareMinorUnits,
+		"currencyCode":   trip.CurrencyCode,
+		"status":         trip.Status,
+		"pickup":         map[string]float64{"latitude": trip.Pickup.Latitude, "longitude": trip.Pickup.Longitude},
+		"destination":    map[string]float64{"latitude": trip.Destination.Latitude, "longitude": trip.Destination.Longitude},
+	}
+}
+
+// handlePaymentSucceeded marks the trip paid and publishes "trip.paid". An error
+// means the publish failed, so the message should be tried again.
+func (s *tripServer) handlePaymentSucceeded(body []byte, publish func(body []byte) error) error {
+	var event struct {
+		TripID string `json:"tripId"`
+	}
+	if err := json.Unmarshal(body, &event); err != nil {
+		log.Printf("invalid payment.succeeded event: %v", err)
+		return nil
+	}
+
+	s.tripsMu.Lock()
+	defer s.tripsMu.Unlock()
+	trip := s.trips[event.TripID]
+	if trip == nil {
+		log.Printf("payment.succeeded for unknown trip %q", event.TripID)
+		return nil
+	}
+	if trip.Status == statusPaid {
+		return nil // duplicate event
+	}
+
+	paidTrip := cloneTrip(trip)
+	paidTrip.Status = statusPaid
+	paidEvent, err := json.Marshal(map[string]any{"event": "trip.paid", "trip": tripJSON(paidTrip)})
+	if err != nil {
+		return err
+	}
+	if err := publish(paidEvent); err != nil {
+		return err
+	}
+	s.trips[trip.Id] = paidTrip
+	log.Printf("trip %q is paid", trip.Id)
+	return nil
+}
+
+func (s *tripServer) consumePayments(client *rabbitmq.Client) {
+	for _, queue := range []string{"payment.succeeded", "trip.paid"} {
+		if _, err := client.DeclareQueue(queue); err != nil {
+			log.Printf("declare %s queue: %v", queue, err)
+			return
+		}
+	}
+	err := client.Consume("payment.succeeded", func(delivery *rabbitmq.Delivery) error {
+		return s.handlePaymentSucceeded(delivery.Delivery.Body, func(body []byte) error {
+			return client.Publish(context.Background(), "trip.paid", body)
+		})
+	})
+	log.Printf("payment.succeeded consumer stopped: %v", err)
 }
 
 func (s *tripServer) PreviewTrip(ctx context.Context, req *tripv1.PreviewTripRequest) (*tripv1.PreviewTripResponse, error) {
@@ -458,6 +514,7 @@ func main() {
 			log.Printf("declare trip.created queue: %v", err)
 		} else {
 			server.rabbitClient = rabbitClient
+			go server.consumePayments(rabbitClient)
 		}
 	}
 

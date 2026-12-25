@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { DriverPanel } from "@/components/DriverPanel";
+import { DriverPanel, type PaidTrip } from "@/components/DriverPanel";
 import { RideMap } from "@/components/RideMap";
 import {
   RiderPanel,
@@ -49,6 +49,8 @@ export function MapPageShell({
     useState<StoredRiderTrip["paymentStatus"]>(undefined);
   const [restoredPaymentCheckout, setRestoredPaymentCheckout] =
     useState<Record<string, unknown> | null>(null);
+  const [paidMessage, setPaidMessage] =
+    useState<Record<string, unknown> | null>(null);
   const userId = useTabUserId();
   const wsRole = showDriverPanel ? "driver" : "rider";
   // Memoized because a new query object makes the WebSocket reconnect.
@@ -77,6 +79,15 @@ export function MapPageShell({
   const noDrivers =
     tripMessage?.type === "trip.status" &&
     tripMessage.status === "NO_DRIVERS_AVAILABLE";
+  // Kept in state because later messages, such as a reconnect, replace lastMessage.
+  // For the driver, a new trip request replaces the finished trip.
+  if (lastMessage?.type === "payment.succeeded" && lastMessage !== paidMessage) {
+    setPaidMessage(lastMessage);
+  } else if (lastMessage?.type === "trip.request" && paidMessage) {
+    setPaidMessage(null);
+  }
+  const riderPaid =
+    createdTripID !== null && paidMessage?.tripId === createdTripID;
   const livePaymentCheckout =
     tripMessage?.type === "payment.checkout" ? tripMessage : null;
   const paymentCheckout = livePaymentCheckout ?? restoredPaymentCheckout;
@@ -123,7 +134,7 @@ export function MapPageShell({
     ) {
       return;
     }
-    if (noDrivers) {
+    if (noDrivers || riderPaid) {
       clearRiderTrip();
       return;
     }
@@ -152,6 +163,7 @@ export function MapPageShell({
     paymentCheckout,
     preview,
     restoredPaymentStatus,
+    riderPaid,
     selectedDestination,
     selectedPickup,
     showRiderPanel,
@@ -338,6 +350,11 @@ export function MapPageShell({
                   ? lastMessage
                   : null
               }
+              paidTrip={
+                typeof paidMessage?.trip === "object"
+                  ? (paidMessage.trip as PaidTrip)
+                  : null
+              }
               onAnswer={answerTrip}
             />
           )}
@@ -360,10 +377,8 @@ export function MapPageShell({
                   ? tripMessage
                   : null
               }
-              paymentCheckout={
-                paymentCheckout
-              }
-              paymentStatus={restoredPaymentStatus}
+              paymentCheckout={riderPaid ? null : paymentCheckout}
+              paymentStatus={riderPaid ? "success" : restoredPaymentStatus}
             />
           )}
           <RideMap
