@@ -38,6 +38,11 @@ RabbitMQ is available locally through Tilt on AMQP port `5672` and the
 management UI at `http://localhost:15672`. Development credentials are stored
 in the `rabbitmq-credentials` Kubernetes Secret.
 
+MongoDB stores fares and trips on a 1 GiB persistent volume, so they survive
+restarts. Tilt forwards it on port `27017`; development credentials are in the
+`mongodb-credentials` Kubernetes Secret. To erase the data, delete the
+`mongodb` StatefulSet and then the `data-mongodb-0` PersistentVolumeClaim.
+
 The shared Go package in `shared/messaging/rabbitmq` provides queue declaration,
 publishing, consuming, and acknowledgement helpers.
 

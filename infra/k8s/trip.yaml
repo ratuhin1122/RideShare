@@ -42,6 +42,18 @@ spec:
                   key: password
             - name: RABBITMQ_URL
               value: "amqp://$(RABBITMQ_USERNAME):$(RABBITMQ_PASSWORD)@rabbitmq:5672/"
+            - name: MONGODB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-credentials
+                  key: username
+            - name: MONGODB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-credentials
+                  key: password
+            - name: MONGODB_URI
+              value: "mongodb://$(MONGODB_USERNAME):$(MONGODB_PASSWORD)@mongodb:27017"
           ports:
             - name: grpc
               containerPort: 50051
@@ -68,9 +80,10 @@ spec:
             requests:
               cpu: 50m
               memory: 32Mi
+            # Tilt rebuilds the service inside this pod, which needs the headroom.
             limits:
-              cpu: 250m
-              memory: 128Mi
+              cpu: "1"
+              memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false

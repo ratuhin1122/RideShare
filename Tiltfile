@@ -66,6 +66,7 @@ docker_build(
             "services/trip/dev-entrypoint.sh",
         ]),
         sync("services/trip/main.go", "/src/main.go"),
+        sync("services/trip/store.go", "/src/store.go"),
         sync("services/trip/gen", "/src/gen"),
         run(
             "cd /src && go build -o /tmp/trip-service.new . "
@@ -107,6 +108,7 @@ docker_build(
 k8s_yaml([
     "infra/k8s/api-gateway.yaml",
     "infra/k8s/driver.yaml",
+    "infra/k8s/mongodb.yaml",
     "infra/k8s/payment.yaml",
     "infra/k8s/rabbitmq.yaml",
     "infra/k8s/trip.yaml",
@@ -115,6 +117,7 @@ k8s_yaml([
 
 k8s_resource("api-gateway", port_forwards=8081)
 k8s_resource("driver", port_forwards=50052)
+k8s_resource("mongodb", port_forwards=27017)
 k8s_resource("payment", port_forwards=8082)
 k8s_resource("rabbitmq", port_forwards=[
     port_forward(5672, 5672, name="AMQP"),

@@ -3,6 +3,7 @@ FROM golang:1.27-alpine AS dev
 WORKDIR /src
 COPY services/trip/go.mod services/trip/go.sum ./
 COPY services/trip/main.go ./
+COPY services/trip/store.go ./
 COPY services/trip/gen ./gen
 COPY services/trip/dev-entrypoint.sh /dev-entrypoint.sh
 COPY shared/go.mod shared/go.sum /shared/
@@ -18,6 +19,7 @@ FROM golang:1.27-alpine AS builder
 WORKDIR /src
 COPY services/trip/go.mod services/trip/go.sum ./
 COPY services/trip/main.go ./
+COPY services/trip/store.go ./
 COPY services/trip/gen ./gen
 COPY shared/go.mod shared/go.sum /shared/
 COPY shared/messaging/rabbitmq /shared/messaging/rabbitmq

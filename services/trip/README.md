@@ -29,7 +29,7 @@ protoc -I . `
 
   ## Fare previews
 
-  `PreviewTrip` creates an in-memory `FareQuote` for the OSRM route and returns
+  `PreviewTrip` stores a `FareQuote` in MongoDB for the OSRM route and returns
   its ID plus Sedan, SUV, and Van options. Fares are calculated in USD minor units
   (cents) using a base price, a per-kilometer rate, and a per-minute rate:
 
@@ -37,5 +37,10 @@ protoc -I . `
   - SUV: 400 cents base, 150 cents/km, 35 cents/minute
   - Van: 500 cents base, 180 cents/km, 40 cents/minute
 
-  Use `GetFare` with the returned ID to retrieve the same quote while the process
-  is running.
+  Use `GetFare` with the returned ID to retrieve the same quote.
+
+  ## Storage
+
+  Fares and trips are stored in the `fares` and `trips` collections of the
+  `rideshare` MongoDB database, set by `MONGODB_URI`. The MongoDB test is skipped
+  unless `MONGODB_URI` is set; it uses its own temporary database.

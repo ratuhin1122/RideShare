@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -13,7 +14,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ratuhin1122/RideShare/services/trip/gen/tripv1"
@@ -45,19 +45,15 @@ type tripServer struct {
 	tripv1.UnimplementedTripServiceServer
 	osrmBaseURL  string
 	httpClient   *http.Client
-	fareQuotesMu sync.RWMutex
-	fareQuotes   map[string]*tripv1.FareQuote
-	tripsMu      sync.RWMutex
-	trips        map[string]*tripv1.Trip
+	store        store
 	rabbitClient *rabbitmq.Client
 }
 
-func newTripServer(osrmBaseURL string, httpClient *http.Client) *tripServer {
+func newTripServer(osrmBaseURL string, httpClient *http.Client, store store) *tripServer {
 	return &tripServer{
 		osrmBaseURL: strings.TrimRight(osrmBaseURL, "/"),
 		httpClient:  httpClient,
-		fareQuotes:  make(map[string]*tripv1.FareQuote),
-		trips:       make(map[string]*tripv1.Trip),
+		store:       store,
 	}
 }
 
@@ -129,72 +125,19 @@ func newFareQuote(distanceMeters int64, durationSeconds int64) (*tripv1.FareQuot
 	return fareQuote, nil
 }
 
-func cloneFareQuote(quote *tripv1.FareQuote) *tripv1.FareQuote {
-	if quote == nil {
-		return nil
-	}
-	copy := &tripv1.FareQuote{
-		Id:    quote.Id,
-		Fares: make([]*tripv1.FareOption, 0, len(quote.Fares)),
-	}
-	for _, fare := range quote.Fares {
-		copy.Fares = append(copy.Fares, &tripv1.FareOption{
-			VehicleType:    fare.VehicleType,
-			FareMinorUnits: fare.FareMinorUnits,
-			CurrencyCode:   fare.CurrencyCode,
-		})
-	}
-	return copy
-}
-
-func (s *tripServer) storeFareQuote(quote *tripv1.FareQuote) {
-	s.fareQuotesMu.Lock()
-	defer s.fareQuotesMu.Unlock()
-	s.fareQuotes[quote.Id] = cloneFareQuote(quote)
-}
-
 func (s *tripServer) GetFare(ctx context.Context, req *tripv1.GetFareRequest) (*tripv1.FareQuote, error) {
 	if req == nil || strings.TrimSpace(req.Id) == "" {
 		return nil, status.Error(codes.InvalidArgument, "fare ID is required")
 	}
 
-	s.fareQuotesMu.RLock()
-	quote, ok := s.fareQuotes[req.Id]
-	s.fareQuotesMu.RUnlock()
-	if !ok {
+	quote, err := s.store.GetFareQuote(ctx, req.Id)
+	if errors.Is(err, errNotFound) {
 		return nil, status.Error(codes.NotFound, "fare not found")
 	}
-	return cloneFareQuote(quote), nil
-}
-
-func cloneTrip(trip *tripv1.Trip) *tripv1.Trip {
-	if trip == nil {
-		return nil
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "load fare: %v", err)
 	}
-	copy := &tripv1.Trip{
-		Id:              trip.Id,
-		RiderId:         trip.RiderId,
-		FareId:          trip.FareId,
-		VehicleType:     trip.VehicleType,
-		FareMinorUnits:  trip.FareMinorUnits,
-		CurrencyCode:    trip.CurrencyCode,
-		DistanceMeters:  trip.DistanceMeters,
-		DurationSeconds: trip.DurationSeconds,
-		Status:          trip.Status,
-	}
-	if trip.Pickup != nil {
-		copy.Pickup = &tripv1.GeoPoint{
-			Latitude:  trip.Pickup.Latitude,
-			Longitude: trip.Pickup.Longitude,
-		}
-	}
-	if trip.Destination != nil {
-		copy.Destination = &tripv1.GeoPoint{
-			Latitude:  trip.Destination.Latitude,
-			Longitude: trip.Destination.Longitude,
-		}
-	}
-	return copy
+	return quote, nil
 }
 
 func parseVehicleType(vehicleType tripv1.VehicleType) (fareRates, bool) {
@@ -220,11 +163,12 @@ func (s *tripServer) CreateTrip(ctx context.Context, req *tripv1.CreateTripReque
 		return nil, status.Error(codes.InvalidArgument, "a supported vehicle type is required")
 	}
 
-	s.fareQuotesMu.RLock()
-	fareQuote, fareFound := s.fareQuotes[strings.TrimSpace(req.FareId)]
-	s.fareQuotesMu.RUnlock()
-	if strings.TrimSpace(req.FareId) == "" || !fareFound {
+	fareQuote, err := s.store.GetFareQuote(ctx, strings.TrimSpace(req.FareId))
+	if errors.Is(err, errNotFound) {
 		return nil, status.Error(codes.NotFound, "fare quote not found")
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "load fare quote: %v", err)
 	}
 
 	fareMinorUnits := int64(0)
@@ -255,9 +199,9 @@ func (s *tripServer) CreateTrip(ctx context.Context, req *tripv1.CreateTripReque
 		Status:         "CREATED",
 	}
 
-	s.tripsMu.Lock()
-	s.trips[trip.Id] = cloneTrip(trip)
-	s.tripsMu.Unlock()
+	if err := s.store.SaveTrip(ctx, trip); err != nil {
+		return nil, status.Errorf(codes.Unavailable, "save trip: %v", err)
+	}
 
 	if s.rabbitClient != nil {
 		event := map[string]any{
@@ -273,7 +217,7 @@ func (s *tripServer) CreateTrip(ctx context.Context, req *tripv1.CreateTripReque
 		}
 	}
 
-	return cloneTrip(trip), nil
+	return trip, nil
 }
 
 func tripJSON(trip *tripv1.Trip) map[string]any {
@@ -291,7 +235,7 @@ func tripJSON(trip *tripv1.Trip) map[string]any {
 }
 
 // handlePaymentSucceeded marks the trip paid and publishes "trip.paid". An error
-// means the publish failed, so the message should be tried again.
+// means MongoDB or the publish failed, so the message should be tried again.
 func (s *tripServer) handlePaymentSucceeded(body []byte, publish func(body []byte) error) error {
 	var event struct {
 		TripID string `json:"tripId"`
@@ -301,27 +245,33 @@ func (s *tripServer) handlePaymentSucceeded(body []byte, publish func(body []byt
 		return nil
 	}
 
-	s.tripsMu.Lock()
-	defer s.tripsMu.Unlock()
-	trip := s.trips[event.TripID]
-	if trip == nil {
+	ctx := context.Background()
+	trip, err := s.store.GetTrip(ctx, event.TripID)
+	if errors.Is(err, errNotFound) {
 		log.Printf("payment.succeeded for unknown trip %q", event.TripID)
 		return nil
+	}
+	if err != nil {
+		log.Printf("load trip %q: %v", event.TripID, err)
+		return err
 	}
 	if trip.Status == statusPaid {
 		return nil // duplicate event
 	}
 
-	paidTrip := cloneTrip(trip)
-	paidTrip.Status = statusPaid
-	paidEvent, err := json.Marshal(map[string]any{"event": "trip.paid", "trip": tripJSON(paidTrip)})
+	// Publish first: if saving fails, the retry only repeats the notification.
+	trip.Status = statusPaid
+	paidEvent, err := json.Marshal(map[string]any{"event": "trip.paid", "trip": tripJSON(trip)})
 	if err != nil {
 		return err
 	}
 	if err := publish(paidEvent); err != nil {
 		return err
 	}
-	s.trips[trip.Id] = paidTrip
+	if err := s.store.SetTripStatus(ctx, trip.Id, statusPaid); err != nil {
+		log.Printf("mark trip %q paid: %v", trip.Id, err)
+		return err
+	}
 	log.Printf("trip %q is paid", trip.Id)
 	return nil
 }
@@ -394,7 +344,9 @@ func (s *tripServer) PreviewTrip(ctx context.Context, req *tripv1.PreviewTripReq
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "create fare quote: %v", err)
 	}
-	s.storeFareQuote(fareQuote)
+	if err := s.store.SaveFareQuote(ctx, fareQuote); err != nil {
+		return nil, status.Errorf(codes.Unavailable, "save fare quote: %v", err)
+	}
 
 	sedanFareMinorUnits := int64(0)
 	for _, fare := range fareQuote.Fares {
@@ -411,7 +363,7 @@ func (s *tripServer) PreviewTrip(ctx context.Context, req *tripv1.PreviewTripReq
 		CurrencyCode:            "USD",
 		Route:                   make([]*tripv1.GeoPoint, 0, len(route.Geometry.Coordinates)),
 		FareId:                  fareQuote.Id,
-		Fares:                   cloneFareQuote(fareQuote).Fares,
+		Fares:                   fareQuote.Fares,
 	}
 
 	for _, coordinate := range route.Geometry.Coordinates {
@@ -495,6 +447,15 @@ func main() {
 		rabbitURL = "amqp://rideshare:rideshare-dev-password@rabbitmq:5672/"
 	}
 
+	mongoURI := strings.TrimSpace(os.Getenv("MONGODB_URI"))
+	if mongoURI == "" {
+		mongoURI = "mongodb://rideshare:rideshare-dev-password@mongodb:27017"
+	}
+	mongoStore, err := newMongoStore(mongoURI, "rideshare")
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	listener, err := net.Listen("tcp", listenAddress)
 	if err != nil {
 		log.Fatal(err)
@@ -503,7 +464,7 @@ func main() {
 	grpcServer := grpc.NewServer()
 	server := newTripServer(osrmBaseURL, &http.Client{
 		Timeout: 10 * time.Second,
-	})
+	}, mongoStore)
 
 	rabbitClient, err := rabbitmq.Dial(rabbitURL)
 	if err != nil {

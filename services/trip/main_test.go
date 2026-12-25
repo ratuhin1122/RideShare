@@ -33,7 +33,7 @@ func TestPreviewTrip(t *testing.T) {
 	}))
 	defer osrm.Close()
 
-	server := newTripServer(osrm.URL, osrm.Client())
+	server := newTripServer(osrm.URL, osrm.Client(), newMemoryStore())
 	response, err := server.PreviewTrip(context.Background(), &tripv1.PreviewTripRequest{
 		Pickup:      &tripv1.GeoPoint{Latitude: 24.8949, Longitude: 91.8687},
 		Destination: &tripv1.GeoPoint{Latitude: 24.9, Longitude: 91.87},
@@ -109,7 +109,7 @@ func TestCalculateFareForVehicleTypes(t *testing.T) {
 }
 
 func TestGetFareRejectsUnknownID(t *testing.T) {
-	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
+	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient, newMemoryStore())
 	_, err := server.GetFare(context.Background(), &tripv1.GetFareRequest{Id: "missing"})
 
 	if status.Code(err) != codes.NotFound {
@@ -118,12 +118,14 @@ func TestGetFareRejectsUnknownID(t *testing.T) {
 }
 
 func TestCreateTrip(t *testing.T) {
-	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
+	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient, newMemoryStore())
 	fareQuote, err := newFareQuote(754, 60)
 	if err != nil {
 		t.Fatalf("newFareQuote returned error: %v", err)
 	}
-	server.storeFareQuote(fareQuote)
+	if err := server.store.SaveFareQuote(context.Background(), fareQuote); err != nil {
+		t.Fatal(err)
+	}
 
 	trip, err := server.CreateTrip(context.Background(), &tripv1.CreateTripRequest{
 		RiderId:     "rider-1",
@@ -144,7 +146,7 @@ func TestCreateTrip(t *testing.T) {
 }
 
 func TestCreateTripRejectsUnknownFare(t *testing.T) {
-	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
+	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient, newMemoryStore())
 	_, err := server.CreateTrip(context.Background(), &tripv1.CreateTripRequest{
 		RiderId:     "rider-1",
 		FareId:      "missing",
@@ -158,7 +160,7 @@ func TestCreateTripRejectsUnknownFare(t *testing.T) {
 }
 
 func TestPreviewTripRejectsMissingCoordinates(t *testing.T) {
-	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient)
+	server := newTripServer(defaultOSRMBaseURL, http.DefaultClient, newMemoryStore())
 	_, err := server.PreviewTrip(context.Background(), &tripv1.PreviewTripRequest{})
 
 	if status.Code(err) != codes.InvalidArgument {
@@ -172,7 +174,7 @@ func TestPreviewTripHandlesOSRMFailure(t *testing.T) {
 	}))
 	defer osrm.Close()
 
-	server := newTripServer(osrm.URL, osrm.Client())
+	server := newTripServer(osrm.URL, osrm.Client(), newMemoryStore())
 	_, err := server.PreviewTrip(context.Background(), &tripv1.PreviewTripRequest{
 		Pickup:      &tripv1.GeoPoint{Latitude: 24.8949, Longitude: 91.8687},
 		Destination: &tripv1.GeoPoint{Latitude: 24.9, Longitude: 91.87},
@@ -184,13 +186,15 @@ func TestPreviewTripHandlesOSRMFailure(t *testing.T) {
 }
 
 func TestPaymentSucceededMarksTripPaidOnce(t *testing.T) {
-	server := newTripServer("http://osrm.test", nil)
-	server.trips["trip-1"] = &tripv1.Trip{
+	server := newTripServer("http://osrm.test", nil, newMemoryStore())
+	if err := server.store.SaveTrip(context.Background(), &tripv1.Trip{
 		Id:          "trip-1",
 		RiderId:     "rider-1",
 		Pickup:      &tripv1.GeoPoint{},
 		Destination: &tripv1.GeoPoint{},
 		Status:      "CREATED",
+	}); err != nil {
+		t.Fatal(err)
 	}
 	published := 0
 	publishErr := errors.New("RabbitMQ is down")
@@ -211,8 +215,8 @@ func TestPaymentSucceededMarksTripPaidOnce(t *testing.T) {
 			t.Fatalf("handlePaymentSucceeded returned error: %v", err)
 		}
 	}
-	if status := server.trips["trip-1"].Status; status != "PAID" {
-		t.Fatalf("status = %q, want PAID", status)
+	if trip, err := server.store.GetTrip(context.Background(), "trip-1"); err != nil || trip.Status != "PAID" {
+		t.Fatalf("trip = %v, %v; want PAID", trip, err)
 	}
 	if published != 1 {
 		t.Fatalf("published %d trip.paid events, want 1", published)
